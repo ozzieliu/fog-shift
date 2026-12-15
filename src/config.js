@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Kinsale', number: 6, stage: 'alpha' };
+export const BUILD = { name: 'Hobart', number: 7, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -125,8 +125,6 @@ export const OFFLINE = {
 // Upgrades. cost(level) returns { coins, curios } for the NEXT level.
 // ---------------------------------------------------------------------------
 const grow = (base, mult, lvl) => Math.round(base * Math.pow(mult, lvl));
-/** Seconds a parcel waits before Kit fetches it, by Kit level (level 0 shows the first hire). */
-export const KIT_WAIT = [25, 20, 15, 10, 10];
 
 export const UPGRADES = [
   {
@@ -143,8 +141,8 @@ export const UPGRADES = [
   },
   {
     id: 'clock', tab: 'light', max: 8,
-    title: (l) => (l === 0 ? 'Fit the clockwork' : 'Wind the clockwork tighter'),
-    desc: (l) => (l === 0 ? 'The lamp turns on its own when you leave it.' : 'Clockwork sweeps faster and holds a boat longer.'),
+    title: (l) => (l === 0 ? 'Fit the revolving machine' : 'Hang heavier weights'),
+    desc: (l) => (l === 0 ? 'Weights and gears turn the lamp, slow and steady, when you leave it be.' : 'The machine turns a little quicker and lingers longer on a boat.'),
     cost: (l) => ({ coins: l === 0 ? 140 : grow(120, 1.75, l), curios: 0 }),
   },
   {
@@ -160,12 +158,6 @@ export const UPGRADES = [
       ? 'Room for more boats in the harbour. Enough houses now to call it a town.'
       : 'Room for more boats in the harbour. The town grows along the banks.'),
     cost: (l) => ({ coins: grow(60, 2.05, l), curios: 0 }),
-  },
-  {
-    id: 'kit', tab: 'light', max: 4,
-    title: (l) => (l === 0 ? 'Send Kit for the parcels' : 'Pay Kit to be quicker'),
-    desc: (l) => `Kit fetches any crate left in the square for ${KIT_WAIT[Math.min(l, KIT_WAIT.length - 1)]} seconds. Letters still come to you.`,
-    cost: (l) => ({ coins: grow(90, 2.0, l), curios: 0 }),
   },
   {
     id: 'lens', tab: 'lens', max: 2,
@@ -330,7 +322,6 @@ export const VISIT_LINES = {
     { who: 'kit', text: 'That one went out again. Where do they go? Do they come back? Do you light them all the way?' },
   ],
   firstLetter: [{ who: 'kit', text: 'Did you get a letter? Who from? I won\'t tell. I\'ll only tell Ma.' }],
-  kitHired: [{ who: 'kit', text: 'I\'ll fetch the crates. I won\'t open them. Can I shake them, though? Only a bit?' }],
   b_chandlery: [
     { who: 'hollis', phase: 2, text: 'A chandlery has opened on the east bank. I asked the proprietor for his licence. He asked me what a licence was. We are both learning.' },
     { who: 'maud', text: 'A chandlery, on my side of the water. Rope and tar. He doesn\'t sell flour. I\'ve checked.' },

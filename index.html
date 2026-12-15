@@ -24,7 +24,7 @@
       <div class="pills">
         <div class="pill glass" title="Coins"><i class="coin-ico"></i><span id="coins">0</span><small>coin</small></div>
         <div class="pill glass eerie" title="Curiosities"><i class="curio-ico"></i><span id="curios">0</span><small>curiosities</small></div>
-        <div id="wx-pill" class="pill glass" title="Weather tonight"><i id="wx-ico"></i><span id="wx-name">Clear</span></div>
+        <div id="wx-pill" class="pill glass" title="Weather tonight, and how thick the fog is"><i id="wx-ico"></i><span id="wx-name">Clear</span><span class="meter fogm" aria-label="Fog"><i id="fog-bar"></i></span></div>
       </div>
       <button id="mute" class="pill glass" aria-label="Sound on" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path id="wave" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path id="cross" d="M23 9l-6 6M17 9l6 6" style="display:none"/></svg>
@@ -32,17 +32,16 @@
     </div>
     <div class="row">
       <div id="lens-pill" class="pill glass eerie" title="Fresnel lens"><i class="dot"></i><span>Lens: <b id="lens-name">Amber</b></span></div>
-      <div id="fog-pill" class="pill glass eerie" title="Fog thickness"><span class="lbl">Fog, thick to the point</span><span class="meter"><i id="fog-bar"></i></span></div>
     </div>
   </header>
 
   <div id="notice" class="glass" role="status"></div>
-  <div id="talk" class="glass" role="status" aria-live="polite"><div class="who"></div><div class="line"></div></div>
+  <div id="talk" role="status" aria-live="polite"><div class="who"></div><div class="line"></div></div>
 
   <!-- Bottom dock -->
   <footer id="dock">
     <div class="row">
-      <button id="clock-btn" class="glass" aria-pressed="true"><i class="led"></i><span>Clockwork: <b id="clock-state">running</b></span></button>
+      <button id="clock-btn" class="glass" aria-pressed="true"><i class="led"></i><span>Revolving: <b id="clock-state">running</b></span></button>
       <span></span>
       <div id="compass" class="glass" title="Lamp heading"><b>N</b><div id="needle"></div></div>
     </div>

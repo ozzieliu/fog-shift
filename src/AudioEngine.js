@@ -195,7 +195,55 @@ export class AudioEngine {
     });
   }
 
-  /** Marimba-ish arpeggio when a boat is moored and paid. */
+  /**
+   * A ship's bell, struck once for a boat in, twice ("two bells") when she came in
+   * under the light. Bronze partials, long ring.
+   */
+  shipsBell(lit = false) {
+    if (!this.ctx) return;
+    const strike = (delay) => {
+      const c = this.ctx, t = c.currentTime + delay;
+      const f = 523;
+      [[0.5, 0.012, 3.2], [1, 0.03, 2.6], [1.19, 0.012, 1.8], [1.5, 0.01, 1.5], [2.0, 0.014, 1.2], [2.74, 0.006, 0.7]].forEach(([m, g0, dec]) => {
+        const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f * m;
+        const g = c.createGain(); this.env(g, t, 0.003, g0, dec);
+        o.connect(g).connect(this.master); o.start(t); o.stop(t + dec + 0.1);
+      });
+      // the clapper's knock
+      const src = c.createBufferSource(); src.buffer = this._knock ||= this.noiseBuffer(0.05);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 2;
+      const kg = c.createGain(); this.env(kg, t, 0.001, 0.02, 0.04);
+      src.connect(bp).connect(kg).connect(this.master); src.start(t);
+    };
+    strike(0);
+    if (lit) strike(0.32);
+  }
+
+  /**
+   * Rope work: a line creaking taut through a fairlead and a knot snugged down,
+   * for a boat cast off and away past the point.
+   */
+  ropeKnot() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    // Creak: a short train of resonant clicks, pitch rising as the rope takes the strain
+    for (let i = 0; i < 14; i++) {
+      const tt = t + i * 0.022 + Math.random() * 0.006;
+      const src = c.createBufferSource(); src.buffer = this._knock ||= this.noiseBuffer(0.05);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 9;
+      bp.frequency.value = 420 + i * 26;
+      const g = c.createGain(); this.env(g, tt, 0.001, 0.05 * (0.5 + 0.5 * Math.sin(i / 13 * Math.PI)), 0.03);
+      src.connect(bp).connect(g).connect(this.master); src.start(tt);
+    }
+    // The knot pulled down: a soft woody thump
+    const tk = t + 0.42;
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(190, tk); o.frequency.exponentialRampToValueAtTime(70, tk + 0.12);
+    const g = c.createGain(); this.env(g, tk, 0.002, 0.08, 0.16);
+    o.connect(g).connect(this.master); o.start(tk); o.stop(tk + 0.25);
+  }
+
+  /** Marimba-ish arpeggio (kept for parcels). */
   chime(lit = false) {
     if (!this.ctx) return;
     const notes = lit ? [392, 494, 587, 784] : [392, 494, 587];

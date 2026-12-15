@@ -4,7 +4,7 @@
  * stats from here; nothing else mutates currencies or levels directly.
  */
 import {
-  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS, WEATHER, KIT_WAIT,
+  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS, WEATHER,
 } from './config.js';
 
 export class GameState {
@@ -46,8 +46,8 @@ export class GameState {
   halfWidth() { return BEAM.baseHalfWidth + this.levels.wick * BEAM.halfWidthPerLevel; }
   litMult() { return BEAM.litSpeedMult + this.levels.wick * BEAM.litSpeedPerLevel; }
   brightness() { return 0.62 + this.levels.wick * 0.09; }
-  clockSweepSpeed() { return 0.35 + this.levels.clock * 0.09; }
-  clockHold() { return 1.2 + this.levels.clock * 0.5; } // seconds clockwork lingers on a boat
+  clockSweepSpeed() { return 0.16 + this.levels.clock * 0.035; } // rad/s: a real light's slow, steady turn
+  clockHold() { return 1.5 + this.levels.clock * 0.5; } // seconds the machine lingers on a boat
 
   spawnInterval() {
     return Math.max(SPAWN.minInterval, SPAWN.baseInterval - this.levels.harbour * SPAWN.intervalPerHarbour);
@@ -57,8 +57,7 @@ export class GameState {
   unloadTime() { return Math.max(HARBOUR.minUnload, HARBOUR.unloadTime + this.levels.harbour * HARBOUR.unloadPerLevel); }
   tokenChance() { return (SPAWN.tokenChance + this.levels.bell * SPAWN.tokenPerBell) * this.wx.strange; }
   silentChance() { return this.phase < 2 ? 0 : (SPAWN.silentChance + this.levels.bell * SPAWN.silentPerBell) * this.wx.strange; }
-  /** Seconds a parcel sits before Kit fetches it; Infinity until Kit is hired. */
-  kitWait() { return this.levels.kit > 0 ? KIT_WAIT[this.levels.kit - 1] : Infinity; }
+
 
   /** Fog thickness 0..1, rises with Curiosities gathered (drives fog density + strangeness). */
   fogThickness() { return Math.min(1, 0.15 + this.totals.curios * 0.025); }
@@ -95,7 +94,6 @@ export class GameState {
   isVisible(id) {
     if (id === 'lens' || id === 'bell') return this.totals.curios > 0 || this.totals.tokens > 0;
     if (id === 'clock') return this.totals.boats >= 3;
-    if (id === 'kit') return !!this.flags.firstParcel;
     return true;
   }
   buy(id) {

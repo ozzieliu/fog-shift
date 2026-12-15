@@ -136,6 +136,7 @@ export class DioramaBuilder {
     this.buildFogBanks();
     this.buildTrees();
     this.buildUpgradeProps();
+    this.buildMist();
   }
 
   // ----- sky + fog -----------------------------------------------------------
@@ -225,7 +226,8 @@ export class DioramaBuilder {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+    // Smooth shading: soft light across the hills, so the cliffs catch the beam gently
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0 });
     const land = new THREE.Mesh(geo, mat);
     land.receiveShadow = true; land.castShadow = true;
     this.scene.add(land);
@@ -621,12 +623,12 @@ export class DioramaBuilder {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128;
     const cx = cv.getContext('2d');
     const grd = cx.createRadialGradient(64, 64, 4, 64, 64, 64);
-    grd.addColorStop(0, 'rgba(255,255,255,0.85)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    grd.addColorStop(0, 'rgba(255,255,255,0.7)'); grd.addColorStop(0.35, 'rgba(255,255,255,0.4)'); grd.addColorStop(0.7, 'rgba(255,255,255,0.12)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
     cx.fillStyle = grd; cx.fillRect(0, 0, 128, 128);
     const tex = new THREE.CanvasTexture(cv);
     this.fogBanks = [];
     for (let i = 0; i < 18; i++) {
-      const mat = new THREE.SpriteMaterial({ map: tex, color: 0x9aa0ae, transparent: true, opacity: 0.22, depthWrite: false, fog: true });
+      const mat = new THREE.SpriteMaterial({ map: tex, color: 0xc9ced8, transparent: true, opacity: 0.16, depthWrite: false, fog: true });
       const s = new THREE.Sprite(mat);
       const w = 14 + hash2(i, 1) * 16;
       s.scale.set(w, w * 0.28, 1);
@@ -635,6 +637,48 @@ export class DioramaBuilder {
       this.scene.add(s);
       this.fogBanks.push(s);
     }
+  }
+
+  /**
+   * Low, slow ground mist over the water: a soft painterly layer of drifting
+   * noise. It veils boats a little, never hides them, and thickens in haar.
+   */
+  buildMist() {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uDensity: { value: 1 }, uColor: { value: new THREE.Color(0xc6ccd6) } }]),
+      vertexShader: `
+        varying vec2 vW;
+        #include <fog_pars_vertex>
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vW = wp.xz;
+          vec4 mvPosition = viewMatrix * wp;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float uTime; uniform float uDensity; uniform vec3 uColor;
+        varying vec2 vW;
+        #include <fog_pars_fragment>
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
+        void main() {
+          vec2 p = vW * 0.07 + vec2(uTime * 0.012, uTime * 0.004);
+          float m = fbm(p + fbm(p * 1.7 - uTime * 0.01));
+          float a = smoothstep(0.42, 0.85, m) * 0.2 * uDensity;
+          gl_FragColor = vec4(uColor, a);
+          #include <fog_fragment>
+        }`,
+    });
+    const mist = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), mat);
+    mist.rotation.x = -Math.PI / 2;
+    mist.position.set(0, 0.55, -16);
+    mist.renderOrder = 2;
+    this.scene.add(mist);
+    this.mist = mist;
   }
 
   /** Thicken the haar as the mystery deepens (0..1). */
@@ -647,6 +691,7 @@ export class DioramaBuilder {
   update(dt, t) {
     this.time = t;
     this.updateSea(t);
+    if (this.mist) this.mist.material.uniforms.uTime.value = t;
     for (const s of this.fogBanks) {
       s.position.x += s.userData.speed * dt;
       if (s.position.x > 45) s.position.x = -45;

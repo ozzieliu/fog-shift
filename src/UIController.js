@@ -138,7 +138,7 @@ export class UIController {
       const lens = LENS_TIERS[s.lensTier];
       $('lens-name').textContent = lens.name;
       document.querySelector('#lens-pill .dot').style.background = lens.css;
-      $('fog-bar').style.width = `${Math.round(s.fogThickness() * 100)}%`;
+      $('fog-bar').style.width = `${Math.round((this.fogNow ?? s.fogThickness()) * 100)}%`;
       const cb = $('clock-btn');
       cb.classList.toggle('show', s.hasClockwork);
       cb.setAttribute('aria-pressed', s.autoSweepOn ? 'true' : 'false');
@@ -153,7 +153,8 @@ export class UIController {
 
     // notices
     if (this.noticeT > 0) { this.noticeT -= dt; if (this.noticeT <= 0) $('notice').classList.remove('on'); }
-    // townsfolk
+    // townsfolk speak in a bubble from where they are (main sets talkAnchor)
+    if (this.talkT > 0 && this.talkWho) this.placeTalk();
     if (this.talkT > 0) {
       this.talkT -= dt;
       if (this.talkT <= 0) $('talk').classList.remove('on');
@@ -171,6 +172,20 @@ export class UIController {
   }
 
   say(line) { this.talkQueue.push(line); }
+  /** Pin the speech bubble over the speaker, kept on screen and clear of the HUD and tabs. */
+  placeTalk() {
+    const t = $('talk');
+    const a = this.talkAnchor?.(this.talkWho);
+    const W = window.innerWidth, H = window.innerHeight;
+    let x = a ? a.x : W / 2, y = a ? a.y : H * 0.6;
+    const bw = t.offsetWidth || 220, bh = t.offsetHeight || 80;
+    const dockTop = document.getElementById('tabs').getBoundingClientRect().top - 60;
+    y = Math.min(Math.max(y, bh + 120), dockTop);
+    const cx = Math.min(Math.max(x, bw / 2 + 8), W - bw / 2 - 8);
+    t.style.setProperty('--bx', `${cx.toFixed(1)}px`);
+    t.style.setProperty('--by', `${y.toFixed(1)}px`);
+    t.style.setProperty('--tail', `${Math.min(bw - 14, Math.max(14, bw / 2 + (x - cx))).toFixed(0)}px`);
+  }
   showTalk(line) {
     const who = TOWNSFOLK[line.who];
     const t = $('talk');
@@ -178,6 +193,8 @@ export class UIController {
     w.textContent = who.name;
     const role = document.createElement('span'); role.textContent = who.role; w.appendChild(role);
     t.querySelector('.line').textContent = `\u201C${line.text.replace(/'/g, '\u2019')}\u201D`;
+    this.talkWho = line.who;
+    this.placeTalk();
     t.classList.add('on');
     this.talkT = Math.max(6, line.text.split(' ').length * 0.42);
   }

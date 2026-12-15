@@ -19,7 +19,8 @@ const V3 = (x, z) => new THREE.Vector3(x, 0, z);
 // Lanes: incoming boats spread side by side on the open water. In the inlet,
 // incoming boats keep to the west half and outgoing boats to the east half.
 const LANES = [-1.6, -0.8, 0, 0.8, 1.6];
-const IN_LANE = -0.9, OUT_LANE = 0.9;
+// Bigger boats keep further over, so inbound and outbound pass with room
+const inLane = (size) => -Math.min(1.5, 0.5 + 0.45 * size), outLane = (size) => Math.min(1.5, 0.5 + 0.45 * size);
 const SAFE_Z = 9;          // past this line a boat is in safe (paid)
 const CLEAR_Z = -24;       // an outgoing boat past this line is clear of the point (paid)
 const END_Z = 30;          // the inlet runs off screen; boats are removed here
@@ -86,6 +87,31 @@ function getGlowTex() {
   return glowTex;
 }
 
+/**
+ * A triangular sail as a small grid, with a belly baked into z. Scaling the
+ * mesh on z then fills or slackens the sail without rebuilding it.
+ */
+function sailGeo(h, w, n = 6) {
+  const pos = [], idx = [];
+  // rows from foot (y=0) to head (y=h); each row runs from the luff (x=0) back to the leech
+  for (let r = 0; r <= n; r++) {
+    const fy = r / n, rowW = w * (1 - fy);
+    for (let c = 0; c <= n; c++) {
+      const fx = c / n;
+      pos.push(-rowW * fx, h * fy, Math.sin(Math.PI * fx) * Math.sin(Math.PI * Math.min(1, fy * 1.2 + 0.1)) * 0.22 * w);
+    }
+  }
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const a = r * (n + 1) + c, b = a + 1, d = a + n + 1, e = d + 1;
+    idx.push(a, b, d, b, e, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 // ---------------------------------------------------------------------------
 // Boat models. Forward is +X. Returns { group, lanternPos, funnel }.
 // ---------------------------------------------------------------------------
@@ -100,11 +126,18 @@ function buildModel(type, u) {
     h.position.set(x, 0.43 * s, z); g.add(h);
   };
   const mast = (x, h, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, h, 5), mat); m.position.set(x, h / 2 + 0.1, 0); g.add(m); };
+  const anim = { sails: [], paddles: [] };
   const sail = (x, h, w, mat, y0 = 0.35) => {
-    const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(-w, 0); s.lineTo(0, h); s.lineTo(0, 0);
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), mat); m.position.set(x, y0, 0.01); g.add(m);
+    const m = new THREE.Mesh(sailGeo(h, w), mat); m.position.set(x, y0, 0.01); g.add(m);
+    anim.sails.push(m);
     return m;
   };
+  // Gunwale trim and thwarts so hulls read as built boats, not blocks
+  const trim = (len, w, y, bow = 0.12, stern = 0.7) => {
+    const t = new THREE.Mesh(hullGeo(len * 1.02, 0.045, w * 1.06, bow, stern), wood);
+    t.position.y = y; g.add(t);
+  };
+  const thwarts = (xs, w, y) => xs.forEach((x) => { const th = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, w * 0.85), wood); th.position.set(x, y, 0); g.add(th); });
   const wood = revealMat(0x6b4a2f, u);
   const darkWood = revealMat(0x4a3524, u);
   let lanternPos = new THREE.Vector3(0, 0.6, 0);
@@ -125,7 +158,13 @@ function buildModel(type, u) {
       const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), revealMat(0xc9b48a, u));
       hull.scale.set(0.85, 0.16, 0.2); hull.position.y = 0.04; g.add(hull);
       figure(-0.25, 0, 0.9);
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.6, 0.04), darkWood); pad.position.set(-0.2, 0.25, 0.18); pad.rotation.x = 0.7; g.add(pad);
+      // Paddle on a pivot at the paddler's hands, so it can dig and pull
+      const piv = new THREE.Group(); piv.position.set(-0.2, 0.34, 0.14); g.add(piv);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 0.03), darkWood); shaft.position.y = -0.2; piv.add(shaft);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.02), darkWood); blade.position.y = -0.5; piv.add(blade);
+      piv.rotation.x = 0.5;
+      anim.paddles.push({ p: piv, axis: 'z', amp: 0.7 });
+      const gun = new THREE.Mesh(new THREE.TorusGeometry(1, 0.02, 4, 16), wood); gun.scale.set(0.84, 0.19, 1); gun.rotation.x = Math.PI / 2; gun.position.y = 0.1; g.add(gun);
       lanternPos.set(0.5, 0.35, 0);
       break;
     }
@@ -136,12 +175,19 @@ function buildModel(type, u) {
       hull.position.y = 0.06; g.add(hull);
       const thwart = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.5), wood); thwart.position.set(0, 0.2, 0); g.add(thwart);
       if (type === 'punt') { figure(-0.1, 0); figure(0.35, 0, 0.9); }
-      const oar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.03, 0.04), darkWood); oar.position.set(-0.1, 0.2, 0.42); oar.rotation.y = 0.3; g.add(oar);
+      trim(1.35, 0.58, 0.2, 0.3, 0.85);
+      for (const side of [-1, 1]) {
+        const piv = new THREE.Group(); piv.position.set(-0.05, 0.22, side * 0.3); g.add(piv);
+        const oar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.85), darkWood); oar.position.z = side * 0.35; piv.add(oar);
+        const ob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.015, 0.22), darkWood); ob.position.z = side * 0.72; piv.add(ob);
+        anim.paddles.push({ p: piv, axis: 'y', amp: 0.45 * side, rollAmp: 0.15 * side });
+      }
       lanternPos.set(-0.55, 0.45, 0);
       break;
     }
     case 'skiff': {
       const hull = new THREE.Mesh(hullGeo(1.9, 0.36, 0.75), revealMat(0x3f5a4a, u)); hull.position.y = 0.1; g.add(hull);
+      trim(1.9, 0.75, 0.29); thwarts([-0.35, 0.3], 0.75, 0.26);
       mast(0.25, 1.3, darkWood);
       sail(0.24, 1.0, 0.75, revealMat(0xb49a74, u, { side: THREE.DoubleSide }));
       figure(-0.5, 0.12); figure(-0.15, -0.15); figure(0.55, 0.1, 0.9);
@@ -150,6 +196,7 @@ function buildModel(type, u) {
     }
     case 'sailboat': {
       const hull = new THREE.Mesh(hullGeo(2.3, 0.4, 0.8), revealMat(0x7d3326, u)); hull.position.y = 0.12; g.add(hull);
+      trim(2.3, 0.8, 0.33); thwarts([-0.4, 0.15, 0.7], 0.8, 0.29);
       const sailMat = revealMat(0xa8794a, u, { side: THREE.DoubleSide });
       mast(0.45, 1.7, darkWood); mast(-0.45, 1.4, darkWood);
       sail(0.44, 1.35, 0.8, sailMat); sail(-0.46, 1.1, 0.7, sailMat);
@@ -163,14 +210,15 @@ function buildModel(type, u) {
       const opts = ghost ? { transparent: true, opacity: 0.55, depthWrite: false, emissive: 0x3fbf9a, emissiveIntensity: 0.6 } : {};
       const hull = new THREE.Mesh(hullGeo(3.4, 0.55, 1.0), revealMat(ghost ? 0x2c4b47 : 0x26313a, u, opts));
       hull.position.y = 0.16; g.add(hull);
+      if (!ghost) trim(3.4, 1.0, 0.44);
       const sailMat = revealMat(ghost ? 0x9fd6c5 : 0xcfc6b2, u, { side: THREE.DoubleSide, ...opts });
       const spar = ghost ? revealMat(0x3c5a55, u, opts) : darkWood;
       mast(0.6, 2.6, spar); mast(-0.7, 2.9, spar);
       sail(0.58, 2.1, 1.1, sailMat, 0.5); sail(-0.72, 2.4, 1.25, sailMat, 0.5);
       // jib on the bowsprit
       const bs = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4), spar); bs.rotation.z = Math.PI / 2 - 0.15; bs.position.set(1.85, 0.5, 0); g.add(bs);
-      const jib = new THREE.Shape(); jib.moveTo(0, 0); jib.lineTo(1.6, 0); jib.lineTo(0, 1.9);
-      const jm = new THREE.Mesh(new THREE.ShapeGeometry(jib), sailMat); jm.position.set(0.65, 0.5, 0); g.add(jm);
+      const jm = new THREE.Mesh(sailGeo(1.9, 1.6), sailMat); jm.scale.x = -1; jm.position.set(0.65, 0.5, 0); g.add(jm);
+      anim.sails.push(jm);
       if (!ghost) {
         for (let i = 0; i < 3; i++) { const d = new THREE.Mesh(hullGeo(0.7, 0.12, 0.28), revealMat(0xb49a74, u)); d.position.set(-0.1 + i * 0.12, 0.5 + i * 0.07, 0); g.add(d); }
         figure(-1.3, 0.2); figure(-0.2, -0.3); figure(1.1, 0.15);
@@ -195,12 +243,15 @@ function buildModel(type, u) {
     }
     default: break;
   }
+  // A real lantern where the glow sits; it brightens with the reveal when she is lit
+  const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.08), revealMat(0xffd9a0, u, { emissive: 0xffa040, emissiveIntensity: 2.2 }));
+  lantern.position.copy(lanternPos); g.add(lantern);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   const sc = BOAT_SCALE[type] ?? 1.3;
   const outer = new THREE.Group();
   g.scale.setScalar(sc);
   outer.add(g);
-  return { group: outer, lanternPos: lanternPos.multiplyScalar(sc), funnel: funnel && funnel.multiplyScalar(sc) };
+  return { group: outer, lanternPos: lanternPos.multiplyScalar(sc), funnel: funnel && funnel.multiplyScalar(sc), anim };
 }
 
 // ---------------------------------------------------------------------------
@@ -230,7 +281,7 @@ export class ShipManager {
       glow.scale.setScalar(1.2);
       glow.position.copy(m.lanternPos);
       m.group.add(glow);
-      s = { type, u, group: m.group, glow, funnel: m.funnel, lanternPos: m.lanternPos };
+      s = { type, u, group: m.group, glow, funnel: m.funnel, lanternPos: m.lanternPos, anim: m.anim, stroke: Math.random() * 6 };
       this.scene.add(s.group);
     }
     s.group.visible = true;
@@ -299,7 +350,18 @@ export class ShipManager {
     const def = VESSELS[type];
     const s = this.acquire(type);
     let pts, x0 = 0, lane = 0;
-    if (!outbound) {
+    const fromSide = !near && type !== 'stillwake' && Math.random() < 0.35;
+    if (!outbound && fromSide) {
+      // In from the side: along the coast from the east or west, then into the inlet
+      const side = Math.random() < 0.5 ? -1 : 1;
+      lane = LANES[Math.floor(Math.random() * LANES.length)];
+      const z0 = -12 - Math.random() * 14;
+      x0 = side * 36;
+      pts = [V3(x0, z0), V3(side * 22, z0 + 1.5 + lane * 0.4)];
+      if (side < 0) pts.push(V3(-12, -17 + lane * 0.4), V3(-0.5 + lane * 0.6, -14.5), V3(2.0 + lane * 0.6, -4));
+      else pts.push(V3(12, z0 * 0.5 + lane * 0.4), V3(4.5 + lane * 0.6, -3));
+      pts.push(...this.inletPath(inLane(def.size), [2, 8, 15, 22, END_Z]));
+    } else if (!outbound) {
       // Lanes: pick the start point farthest from boats already out there
       let bestGap = -1;
       for (let k = 0; k < 6; k++) {
@@ -316,12 +378,15 @@ export class ShipManager {
       // From the left, round Haar Head's point; otherwise straight for the inlet
       if (x0 < -2) pts.push(V3(x0 * 0.55 - 2 + lane, -24), V3(-0.5 + lane * 0.6, -14.5), V3(2.0 + lane * 0.6, -4));
       else pts.push(V3(x0 * 0.6 + lane, -24), V3(x0 * 0.3 + 3 + lane * 0.6, -10));
-      pts.push(...this.inletPath(IN_LANE, [2, 8, 15, 22, END_Z]));
+      pts.push(...this.inletPath(inLane(def.size), [2, 8, 15, 22, END_Z]));
     } else {
       // Leaving: out of the inlet in the east lane, then out to sea past the point
       x0 = 4 + Math.random() * 20;
-      pts = this.inletPath(OUT_LANE, [END_Z, 22, 15, 8]);
-      pts.push(V3(inletCentreX(2) + 1.6, 1), V3(8 + Math.random() * 3, -8), V3(x0, -22), V3(x0, -46));
+      pts = this.inletPath(outLane(def.size), [END_Z, 22, 15, 8]);
+      pts.push(V3(inletCentreX(2) + 1.6, 1), V3(8 + Math.random() * 3, -8));
+      // Some head off along the coast to the east instead of straight out
+      if (Math.random() < 0.4) { const zc = -16 - Math.random() * 8; pts.push(V3(18, zc), V3(30, zc - 2), V3(44, zc - 3)); }
+      else pts.push(V3(x0, -22), V3(x0, -46));
     }
     pts = this.safeRoute(pts);
     Object.assign(s, {
@@ -331,7 +396,8 @@ export class ShipManager {
       lit: false, litTime: 0, litDist: 0, totalDist: 0, everLit: false, paid: false,
       revealFloor: outbound ? 0.7 : 0.18, timer: 0, vanishT: 0, wakeAcc: 0, amberNoted: false,
       seed: Math.random() * 10, startX: x0, lane,
-      base: pts[0].clone(), avoid: new THREE.Vector3(), push: new THREE.Vector3(), brake: false,
+      base: pts[0].clone(), avoid: new THREE.Vector3(), push: new THREE.Vector3(), brake: 1,
+      yieldSide: 0, yieldT: 0, yieldDist: 0, faceH: null,
     });
     s.length = s.curve.getLength();
     this.ships.push(s);
@@ -354,7 +420,9 @@ export class ShipManager {
     const st = this.state;
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      if (this.ships.length < st.maxBoats()) this.spawn(undefined, st.totals.boats + this.ships.length < 2);
+      // Boats already in safe (sailing on up the inlet, off screen) don't hold a place on the water
+      const out = this.ships.filter((x) => !x.paid).length;
+      if (out < st.maxBoats() && this.ships.length < st.maxBoats() + 4) this.spawn(undefined, st.totals.boats + this.ships.length < 2);
       this.spawnT = st.spawnInterval() * (0.7 + Math.random() * 0.6);
     }
     this.separate();
@@ -365,30 +433,55 @@ export class ShipManager {
   }
 
   /**
-   * Collision avoidance: boats closer than their combined size drift apart
-   * sideways (slowly), and a boat coming up behind another eases off.
+   * Collision avoidance, the way boats give way: when two get close, one of
+   * them yields. The yielding boat slows (down to a stop if it must) and eases
+   * off to one side, and keeps to that side until it is clear. No pushing back
+   * and forth, so no dance. Land still pushes everyone toward open water.
    */
   separate() {
     const list = this.ships;
-    for (const s of list) { s.push.set(0, 0, 0); s.brake = false; }
+    for (const s of list) { s.push.set(0, 0, 0); s.brake = 1; }
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!a.alive || a.vanishT > 0) continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         if (!b.alive || b.vanishT > 0) continue;
-        const dx = b.base.x - a.base.x, dz = b.base.z - a.base.z;
+        const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
         const d = Math.hypot(dx, dz) || 0.001;
-        const minD = 1.1 * (a.def.size + b.def.size) + 0.4;
-        if (d < minD) {
-          const k = (minD - d) / minD;
-          const nx = dx / d, nz = dz / d;
-          a.push.x -= nx * k; a.push.z -= nz * k;
-          b.push.x += nx * k; b.push.z += nz * k;
+        const minD = 1.0 * (a.def.size + b.def.size) + 0.5;
+        if (d > minD * 2.2) continue;
+        // Who gives way: the one with the other ahead of it; if both, the slower or later one
+        const aAhead = (Math.cos(a.heading) * dx + Math.sin(a.heading) * dz) / d;   // b is ahead of a
+        const bAhead = -(Math.cos(b.heading) * dx + Math.sin(b.heading) * dz) / d;  // a is ahead of b
+        if (aAhead < 0.2 && bAhead < 0.2 && d > minD) continue;                      // moving apart
+        let y, o;
+        // Harbour rule: near the inlet, boats going out wait for boats coming in
+        if (a.mode !== b.mode && Math.min(a.pos.z, b.pos.z) > -6) { y = a.mode === 'leaving' ? a : b; o = y === a ? b : a; }
+        else if (aAhead > 0.2 && bAhead <= 0.2) { y = a; o = b; }
+        else if (bAhead > 0.2 && aAhead <= 0.2) { y = b; o = a; }
+        else if (a.lit !== b.lit) { y = a.lit ? b : a; o = y === a ? b : a; }        // the lit boat has right of way
+        else { y = a.id > b.id ? a : b; o = y === a ? b : a; }
+        // Slow down smoothly as the gap closes
+        const k = THREE.MathUtils.clamp((d - minD * 0.95) / (minD * 1.2), 0, 1);
+        y.brake = Math.min(y.brake, 0.05 + 0.95 * k);
+        // Too close: the other boat eases off too, so nobody runs anyone down
+        if (d < minD * 1.1) o.brake = Math.min(o.brake, 0.25 + 0.75 * THREE.MathUtils.clamp((d - minD * 0.6) / (minD * 0.5), 0, 1));
+        // Pick a side once per encounter and keep it
+        const headOn = aAhead > 0.5 && bAhead > 0.5 && Math.cos(a.heading - b.heading) < -0.3;
+        if (headOn) y.yieldSide = 1;            // rule of the road: both alter to starboard
+        else if (y.yieldT <= 0) {
+          const ox = o.pos.x - y.pos.x, oz = o.pos.z - y.pos.z;
+          const cross = Math.cos(y.heading) * oz - Math.sin(y.heading) * ox;   // >0: other is to starboard
+          y.yieldSide = cross > 0 ? -1 : 1;
         }
-        if (d < minD * 1.8) {
-          if (Math.cos(a.heading) * dx + Math.sin(a.heading) * dz > d * 0.6) a.brake = true;
-          if (-(Math.cos(b.heading) * dx + Math.sin(b.heading) * dz) > d * 0.6) b.brake = true;
+        y.yieldDist = 0.75 * (y.def.size + o.def.size);
+        y.yieldT = 2.5;
+        // Head to head and close: the other boat steers off a little too, to the opposite side
+        if (headOn && d < minD * 1.6) {
+          o.yieldSide = 1;
+          o.yieldDist = 0.4 * (y.def.size + o.def.size);
+          o.yieldT = 1.5;
         }
       }
     }
@@ -439,9 +532,15 @@ export class ShipManager {
     // --- speed: crawl unlit, make way lit. Once paid, they go about their business.
     const base = s.def.speed;
     let want = s.lit ? base * st.litMult() : base * st.wx.unlit;
+    // Out beyond the lamp's reach boats make honest way; it is the last stretch,
+    // in the thick of it by the coast, where they need the light
+    if (!s.lit && !s.paid && s.pos.z < -6) {
+      const d = Math.hypot(s.pos.x - this.beam.origin.x, s.pos.z - this.beam.origin.z);
+      want *= 1 + 1.4 * THREE.MathUtils.clamp((d - st.reach() - 2) / 6, 0, 1);
+    }
     if (s.paid) want = base * 2;
     if (s.vanishT > 0) want *= 0.3;
-    if (s.brake) want *= 0.5;
+    want *= s.brake;
     s.speed += (want - s.speed) * Math.min(1, dt * (want > s.speed ? 2.2 : 1.5));
 
     // --- movement along the curve
@@ -451,16 +550,28 @@ export class ShipManager {
     this.place(s, t);
     if (s.u_ >= 1) s.alive = false;
 
-    // --- sideways nudge: never faster than a fraction of the boat's own speed
-    const cap = 1.8 * s.def.size;
-    const wx = s.push.x * cap * 1.2 - s.avoid.x * 0.3, wz = s.push.z * cap * 1.2 - s.avoid.z * 0.3;
+    // --- giving way: ease toward a side offset while yielding, back to the line after.
+    // The offset moves slowly (never faster than a third of the boat's speed), so it reads as steering.
+    s.yieldT -= dt;
+    const cap = 2.2 * s.def.size;
+    const side = s.yieldT > 0 ? s.yieldSide * s.yieldDist : 0;
+    const tx = -Math.sin(s.heading) * side + s.push.x * cap, tz = Math.cos(s.heading) * side + s.push.z * cap;
+    const wx = tx - s.avoid.x, wz = tz - s.avoid.z;
     const wl = Math.hypot(wx, wz);
-    const maxStep = 0.35 * Math.max(s.speed, 0.25) * dt;
-    if (wl > 1e-5) { const k = Math.min(1, maxStep / wl); s.avoid.x += wx * k; s.avoid.z += wz * k; }
+    const maxStep = 0.4 * Math.max(s.speed, s.def.speed, 0.3) * dt;
+    if (wl > 1e-5) { const k = Math.min(1, maxStep / wl, dt * 1.2); s.avoid.x += wx * k; s.avoid.z += wz * k; }
     const al = s.avoid.length();
     if (al > cap) s.avoid.multiplyScalar(cap / al);
+    const px = s.pos.x, pz = s.pos.z;
     s.pos.set(s.base.x + s.avoid.x, 0, s.base.z + s.avoid.z);
     s.group.position.x = s.pos.x; s.group.position.z = s.pos.z;
+    // Bow points where she is actually going (curve plus any giving way), turned smoothly
+    const mx = s.pos.x - px, mz = s.pos.z - pz;
+    const wantH = Math.hypot(mx, mz) > 1e-4 ? Math.atan2(mz, mx) : s.heading;
+    if (s.faceH === null) s.faceH = wantH;
+    let dh = wantH - s.faceH; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    s.faceH += dh * Math.min(1, dt * 2.5);
+    s.group.rotation.y = -s.faceH;
 
     // --- milestones
     const litShare = () => (s.totalDist > 0 ? s.litDist / s.totalDist : 0);
@@ -473,11 +584,11 @@ export class ShipManager {
         if (s.kind === 'silent') this.startVanish(s, 'docked');
       }
     }
-    if (s.mode === 'leaving' && !s.paid && s.pos.z < CLEAR_Z) {
+    if (s.mode === 'leaving' && !s.paid && (s.pos.z < CLEAR_Z || s.pos.x > 24)) {
       s.paid = true;
       this.events.departed?.(s, litShare());
     }
-    if (s.mode === 'leaving' && s.pos.z < -28) {
+    if (s.mode === 'leaving' && (s.pos.z < -28 || s.pos.x > 32)) {
       s.u.dissolve.value = Math.min(1, s.u.dissolve.value + dt * 0.3);
       if (s.u.dissolve.value >= 1) s.alive = false;
     }
@@ -495,13 +606,24 @@ export class ShipManager {
     s.glow.material.opacity += (glowOn * (1 - s.u.dissolve.value) - s.glow.material.opacity) * Math.min(1, dt * 4);
     s.glow.scale.setScalar(1.1 + (s.lit ? 0.4 : 0) + Math.sin(t * 6 + s.seed) * 0.05);
 
+    // Sails fill as she makes way (slack and luffing when crawling); paddles pull faster too
+    const way = THREE.MathUtils.clamp(s.speed / (s.def.speed * 2.5), 0, 1);
+    for (const sl of s.anim.sails) sl.scale.z = 0.25 + way * 0.95 + Math.sin(t * (2 + way * 3) + s.seed) * (0.12 - way * 0.08);
+    s.stroke += dt * (1.6 + way * 5);
+    for (const pd of s.anim.paddles) {
+      const ph = Math.sin(s.stroke);
+      if (pd.axis === 'z') pd.p.rotation.z = ph * pd.amp;
+      else { pd.p.rotation.y = ph * pd.amp; pd.p.rotation.x = Math.cos(s.stroke) * (pd.rollAmp || 0); }
+    }
+
     if (s.kind !== 'silent' && s.vanishT === 0 && s.speed > 0.05) {
       const strength = THREE.MathUtils.clamp((s.speed / s.def.speed - 1) / (st.litMult() - 1), 0, 1);
-      s.wakeAcc += dt * (5 + strength * 26) * s.def.size;
+      // One pair of foam flecks per stretch of water travelled, so the V keeps its shape at any speed
+      s.wakeAcc += (s.speed * dt) / (0.16 + 0.04 * s.def.size) + dt * 0.6;
       while (s.wakeAcc > 1) {
         s.wakeAcc -= 1;
-        const back = -0.5 * s.def.size;
-        this.particles.wake(s.pos.x + Math.cos(s.heading) * back, s.pos.z + Math.sin(s.heading) * back, s.heading, strength);
+        const back = -0.45 * s.def.size;
+        this.particles.wake(s.pos.x + Math.cos(s.faceH) * back, s.pos.z + Math.sin(s.faceH) * back, s.faceH, strength, s.def.size);
       }
     }
     if (s.funnel && Math.random() < dt * 6 && s.u.dissolve.value < 0.5) {

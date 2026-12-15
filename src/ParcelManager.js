@@ -76,9 +76,6 @@ export class ParcelManager {
     return best;
   }
 
-  /** Index of a parcel that has waited longer than `secs`, or -1. */
-  overdue(secs) { return this.items.findIndex((i) => i.active && i.t >= 1 && i.age > secs); }
-
   /** Open parcel i; returns its position for popups. */
   open(i) {
     const it = this.items[i];

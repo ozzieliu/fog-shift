@@ -209,3 +209,29 @@ body.drawer-open #drawer { max-height: 40vh; opacity: 1; }
   .pill.eerie small { display: none; }
   #wx-pill { padding-left: 10px; padding-right: 12px; }
 }
+
+#wx-pill .meter.fogm { width: 40px; }
+@media (min-width: 900px) { #wx-pill .meter.fogm { width: 70px; } }
+
+/* ---------- speech bubbles: townsfolk speak from their own door ---------- */
+#talk {
+  left: 0; top: 0; width: auto; max-width: min(64vw, 250px); padding: 8px 11px 9px; border-radius: 12px;
+  background: #efe6d2; color: #2a2118; border: 1px solid #b9a27a; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  transform: translate(var(--bx, 50vw), var(--by, 50vh)) translate(-50%, -100%) translateY(-14px);
+  transition: opacity 0.4s;
+}
+#talk.on { transform: translate(var(--bx, 50vw), var(--by, 50vh)) translate(-50%, -100%) translateY(-14px); }
+#talk::after {
+  content: ''; position: absolute; bottom: -8px; left: var(--tail, 50%); margin-left: -8px;
+  border: 8px solid transparent; border-bottom: 0; border-top-color: #efe6d2;
+}
+#talk .who { color: #7a5a2a; font-size: 13px; margin-bottom: 1px; }
+#talk .who span { color: #8a7d68; font-size: 11px; }
+#talk .line { font-size: 15px; line-height: 1.3; color: #2a2118; }
+body:not(.eerie-on) #talk { top: 0; }
+@media (max-width: 380px) {
+  .pill small { display: none; }
+  #wx-pill .meter.fogm { width: 30px; }
+  .pills { gap: 6px; }
+}
+.visit-mark { min-height: 44px; }

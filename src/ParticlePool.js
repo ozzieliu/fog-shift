@@ -27,7 +27,7 @@ const frag = `
   }`;
 
 export class ParticlePool {
-  constructor(scene, count = 900) {
+  constructor(scene, count = 2400) {
     this.n = count;
     this.pos = new Float32Array(count * 3);
     this.vel = new Float32Array(count * 3);
@@ -38,6 +38,7 @@ export class ParticlePool {
     this.maxLife = new Float32Array(count);
     this.baseAlpha = new Float32Array(count);
     this.grow = new Float32Array(count);
+    this.drag = new Float32Array(count);   // per-second velocity damping
     this.cursor = 0;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
@@ -56,21 +57,34 @@ export class ParticlePool {
     this.fogNear = 30; this.fogFar = 90;
   }
 
-  emit(x, y, z, vx, vy, vz, life, size, alpha, r, g, b, grow = 0.6) {
+  emit(x, y, z, vx, vy, vz, life, size, alpha, r, g, b, grow = 0.6, drag = 1.8) {
     const i = this.cursor; this.cursor = (this.cursor + 1) % this.n;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
     this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
     this.life[i] = life; this.maxLife[i] = life;
-    this.size[i] = size; this.baseAlpha[i] = alpha; this.grow[i] = grow;
+    this.size[i] = size; this.baseAlpha[i] = alpha; this.grow[i] = grow; this.drag[i] = drag;
   }
 
-  /** White-green foam behind a moving boat. */
-  wake(x, z, heading, strength) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const px = -Math.sin(heading) * side, pz = Math.cos(heading) * side;
-    this.emit(x + px * 0.15, 0.1, z + pz * 0.15, px * 0.35 * strength, 0, pz * 0.35 * strength,
-      1.2 + strength * 1.2, 0.3 + strength * 0.6, 0.16 + strength * 0.35, 0.78, 0.86, 0.85, 0.35 + strength * 0.4);
+  /**
+   * Foam off a moving boat: one fleck each side of the stern, sliding outward
+   * and slowing, so the trail opens into a V behind her and lingers on the water.
+   * Lit boats (strength 1) throw a wider, brighter wake with a little wash between.
+   */
+  wake(x, z, heading, strength, size = 1) {
+    const fx = Math.cos(heading), fz = Math.sin(heading);
+    const px = -fz, pz = fx;
+    const out = 0.22 + strength * 0.38;
+    for (const side of [-1, 1]) {
+      const j = 0.85 + Math.random() * 0.3;
+      this.emit(x + px * side * 0.16 * size, 0.1, z + pz * side * 0.16 * size,
+        (px * side * out - fx * 0.06) * j, 0, (pz * side * out - fz * 0.06) * j,
+        3.6 + strength * 2.4, 0.16 + 0.08 * size, 0.16 + strength * 0.2, 0.8, 0.88, 0.87, 0.16 + strength * 0.1, 0.45);
+    }
+    if (strength > 0.3 && Math.random() < 0.6) {
+      this.emit(x - fx * 0.1, 0.1, z - fz * 0.1, -fx * 0.05, 0, -fz * 0.05,
+        2.2, 0.22 * size, 0.14 * strength, 0.82, 0.9, 0.88, 0.2, 1.2);
+    }
   }
 
   /** A whitecap: a brief fleck of foam on the open water. */
@@ -98,7 +112,8 @@ export class ParticlePool {
       this.life[i] -= dt;
       const k = i * 3;
       this.pos[k] += this.vel[k] * dt; this.pos[k + 1] += this.vel[k + 1] * dt; this.pos[k + 2] += this.vel[k + 2] * dt;
-      this.vel[k] *= 0.97; this.vel[k + 2] *= 0.97;
+      const dr = Math.exp(-this.drag[i] * dt);
+      this.vel[k] *= dr; this.vel[k + 2] *= dr;
       this.size[i] += this.grow[i] * dt;
       const f = this.life[i] / this.maxLife[i];
       const dx = this.pos[k] - this.camPos.x, dy = this.pos[k + 1] - this.camPos.y, dz = this.pos[k + 2] - this.camPos.z;

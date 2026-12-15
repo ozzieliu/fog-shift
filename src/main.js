@@ -18,14 +18,15 @@ import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD, VI
 import { WeatherSystem } from './WeatherSystem.js';
 import { VisitorManager } from './VisitorManager.js';
 import { ParcelManager } from './ParcelManager.js';
-import { landField } from './DioramaBuilder.js';
+import { landField, heightAt as landHeight } from './DioramaBuilder.js';
 
 // ---------------------------------------------------------------------------
 // Renderer + scene
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Small, dense phone screens look sharp enough at 1.75x and run much cooler
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.min(screen.width, screen.height) < 500 ? 1.75 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
@@ -43,6 +44,9 @@ diorama.buildEnvironment(renderer);
 const particles = new ParticlePool(scene);
 const popups = new PopupPool(document.getElementById('popups'));
 const beam = new BeamSystem(scene, state, diorama.lampWorld);
+// Where the beam comes down, a soft pool of light warms the nearby cliffs and water
+const beamPool = new THREE.PointLight(0xffc070, 0, 9, 1.6);
+scene.add(beamPool);
 beam.camera = camera;
 
 // ---------------------------------------------------------------------------
@@ -74,7 +78,8 @@ function applyFog() {
   const m = weather ? weather.mix : { fogNear: 1, fogFar: 1, banks: 1 };
   scene.fog.near = camDist * (0.62 - f * 0.12) * m.fogNear;
   scene.fog.far = camDist * (1.75 - f * 0.35) * m.fogFar;
-  const bank = Math.min(0.62, (0.14 + f * 0.22) * m.banks);
+  // Light, see-through banks: they veil a boat, never blot it out
+  const bank = Math.min(0.34, (0.09 + f * 0.12) * m.banks);
   for (const s of diorama.fogBanks) s.material.opacity = bank;
 }
 let weather = null; // created once the save is loaded
@@ -131,7 +136,7 @@ const events = {
     if (litShare > 0.25) state.totals.litBoats++;
     state.markSeen(s.type);
     popups.show(above(s), `${UI.inSafe}. +${reward} coin`, 'coin');
-    audio.chime(litShare > 0.25);
+    audio.shipsBell(litShare > 0.25);
     state.addLog((litShare > 0.25 ? LOG.inLit : LOG.in)(state.timeText(), s.def.name));
     if (state.totals.boats === 3) say('firstIn');
     if (state.totals.boats === 9) say('nineBoats');
@@ -146,7 +151,7 @@ const events = {
     state.addCoins(reward);
     visit('firstOut');
     popups.show(above(s), `Clear of the point. +${reward} coin`, 'coin');
-    audio.chime(litShare > 0.25);
+    audio.ropeKnot();
     state.addLog(`${state.timeText()}. ${s.def.name} out past the point${litShare > 0.25 ? ', under the light' : ''}.`);
   },
   tokenLit(s) {
@@ -179,13 +184,12 @@ const ships = new ShipManager(scene, state, beam, particles, events);
 // Parcels: rare, tap to open. Extras only (coin bundle, a letter, something odd).
 // ---------------------------------------------------------------------------
 let parcels; // created after saves load (below)
-function openParcel(i, byKit = false) {
+function openParcel(i) {
   const pos = parcels.open(i).clone();
   pos.y += 0.6;
   audio.unlock();
   audio.chime(true);
   const t = state.timeText();
-  if (byKit) { popups.show(pos.clone().setY(pos.y + 0.8), 'Kit fetched it', 'note'); state.addLog(`${t}. Kit fetched a parcel up from the square.`); }
   const roll = Math.random();
   const letters = PARCEL_LETTERS.filter((l) => !state.flags['letter_' + l.id] && (l.phase || 1) <= state.phase);
   const o = PARCELS.odds;
@@ -222,9 +226,8 @@ function openParcel(i, byKit = false) {
 // Upgrades
 // ---------------------------------------------------------------------------
 const UPGRADE_LOG = {
-  gear: 'Greased the turning gear', wick: 'Trimmed the wick', clock: 'Fitted the clockwork',
+  gear: 'Greased the turning gear', wick: 'Trimmed the wick', clock: 'Fitted the revolving machine',
   harbour: 'Raised a berth at the stage', lens: 'Ground the lens', bell: 'Hung the fog bell higher', glass: 'Fitted the long glass',
-  kit: 'Paid Kit a little more to be quick',
 };
 const popping = [];
 function syncTown(animate) {
@@ -245,17 +248,15 @@ const ui = new UIController(state, {
     audio.purchase();
     const l = state.levels[id];
     let text = UPGRADE_LOG[id];
-    if (id === 'clock' && l > 1) text = 'Wound the clockwork tighter';
+    if (id === 'clock' && l > 1) text = 'Hung heavier weights on the revolving machine';
     if (id === 'bell' && l === 1) text = 'Hung a fog bell by the tower';
     if (id === 'lens') text = l === 1 ? 'Ground the lens to sea-glass. Two beams now' : 'Ground the lens again. Heather, three beams';
-    if (id === 'kit' && l === 1) text = 'Hired Kit Budden to fetch parcels from the square';
     state.addLog(LOG.upgrade(state.timeText(), text));
     if (id === 'wick' && l === 1) say('wick');
-    if (id === 'clock' && l === 1) { say('clockwork'); ui.notice('The clockwork takes the lamp when you leave it be.', 5); }
+    if (id === 'clock' && l === 1) { say('clockwork'); ui.notice('The revolving machine turns the lamp when you leave it be. Slow and steady, like a proper light.', 6); }
     if (id === 'lens' && l === 1) say('lens');
     if (id === 'harbour' && l === 1) say('harbour');
     if (id === 'harbour' && l === 4) visit('b_customs');
-    if (id === 'kit' && l === 1) visit('kitHired');
     if (id === 'bell' && l === 1) visit('b_bell');
     if (id === 'bell') audio.fogBell();
     beam.syncLens();
@@ -338,6 +339,15 @@ weather = new WeatherSystem(scene, state, (kind) => {
   saves.save();
 });
 ui.setWeather(state.weather.kind);
+// Where each townsperson speaks from: their visitor figure if they're out, else their own door
+const HOMES = { maud: [8.0, 8.6, 2.2], ezra: [6.7, 7.0, 2.4], kit: [-2.9, 9.0, 1.9], hollis: [7.4, 16.0, 2.4] };
+ui.talkAnchor = (who) => {
+  const a = visitors.active;
+  if (a && a.line.who === who && a.phase !== 'out') tmpV.copy(a.f.g.position).setY(a.f.g.position.y + 1.4);
+  else { const h = HOMES[who] || HOMES.maud; tmpV.set(h[0], landHeight(h[0], h[1]) + h[2], h[1]); }
+  tmpV.project(camera);
+  return { x: (tmpV.x * 0.5 + 0.5) * window.innerWidth, y: (-tmpV.y * 0.5 + 0.5) * window.innerHeight };
+};
 visitors = new VisitorManager(scene, state, camera, document.getElementById('visits'), (line, heard) => {
   const name = TOWN_NAMES[line.who];
   const text = `\u201C${line.text.replace(/'/g, '\u2019')}\u201D`;
@@ -393,8 +403,24 @@ let lastT = performance.now();
 let bellT = 20;
 let hornT = 12;
 let smokeT = 0, audioT = 0, lastReach = 0;
+// Phones: if frames run slow for a few seconds, drop to a lighter quality tier
+// (fewer pixels first, then no shadows), so the lamp stays smooth to aim.
+let perfAcc = 0, perfN = 0, perfTier = 0;
+function watchPerf(frameMs) {
+  if (!started || document.hidden || perfTier >= 2) return;
+  perfAcc += frameMs; perfN++;
+  if (perfN < 180) return;
+  const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
+  if (avg > 26) {
+    perfTier++;
+    if (perfTier === 1) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    if (perfTier === 2) { renderer.shadowMap.enabled = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
+    layout();
+  }
+}
 function frame() {
   const now = performance.now();
+  watchPerf(now - lastT);
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
   elapsed += dt;
@@ -407,8 +433,16 @@ function step(dt) {
   const t = elapsed;
   weather.update(dt, started);
   diorama.wind = weather.mix.wind;
+  // Rain wets the rock and grass; haar thickens the ground mist
+  diorama.land.material.roughness = 0.95 - weather.mix.rain * 0.4;
+  diorama.mist.material.uniforms.uDensity.value = 0.7 + (weather.mix.banks - 0.55) * 0.9;
   diorama.update(dt, t);
   applyFog();
+  {
+    // Fog meter beside the weather: how thick it is right now (weather plus the deepening haar)
+    const m = weather.mix;
+    ui.fogNow = Math.min(1, Math.max(0.05, 0.35 + state.fogThickness() * 0.35 + (1 / m.fogNear - 1) * 1.5 + (m.banks - 1) * 0.15));
+  }
   if (Math.abs(state.wx.reach - lastReach) > 0.004) { lastReach = state.wx.reach; beam.syncLens(); }
   audioT -= dt;
   if (audioT <= 0) { audioT = 0.5; audio.setRain(weather.mix.rain); }
@@ -446,8 +480,6 @@ function step(dt) {
     }
     if (t > 28) say('opening');
     if (visitors.active && once('firstVisitor')) ui.notice(`Notice. ${TOWN_NAMES[visitors.active.line.who].replace('the Budden child', 'Kit Budden')} has come down with a lantern. ${usedTouch ? 'Tap' : 'Click'} them to hear what they came to say.`, 7);
-    // Kit fetches parcels that sit too long
-    if (state.levels.kit > 0) { const pi = parcels.overdue(state.kitWait()); if (pi >= 0) openParcel(pi, true); }
     // Haar: a far-off horn now and then
     if (weather.kind === 'haar') { hornT -= dt; if (hornT <= 0) { hornT = 35 + Math.random() * 30; audio.distantHorn(); } }
     if (state.levels.bell > 0) { bellT -= dt; if (bellT <= 0) { bellT = 26 + Math.random() * 14; audio.fogBell(); } }
@@ -466,6 +498,12 @@ function step(dt) {
     const e = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // ease out back
     p.o.scale.setScalar(Math.max(0.01, e) * p.s);
     if (k >= 1) { p.o.scale.setScalar(p.s); popping.splice(i, 1); }
+  }
+  {
+    const r = (beam.reachNow || 15) * 0.82;
+    beamPool.position.set(beam.origin.x + Math.cos(beam.angle) * r, 1.6, beam.origin.z + Math.sin(beam.angle) * r);
+    beamPool.color.setHex(beam.lampColor);
+    beamPool.intensity = 9 * state.brightness();
   }
   // Lamp core glows in the lens colour
   diorama.lampCore.material.color.setHex(beam.lampColor);

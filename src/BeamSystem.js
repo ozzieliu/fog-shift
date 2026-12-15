@@ -245,35 +245,34 @@ export class BeamSystem {
   screenOf(p) { this._w3.set(p.x, 0.35, p.z); const s = this.toScreen(this._w3, this._s2); return [s.x, s.y]; }
 
   /** Clockwork: sweep, and linger on the nearest unlit boat. */
+  /**
+   * The revolving machine: a slow, steady sweep across the seaward arc, the way a
+   * weight-driven light turns. When the beam falls on a boat that needs it, the
+   * machine lingers there a moment (longer with heavier weights), then goes on.
+   */
   updateClockwork(dt, ships) {
     const s = this.state, c = this.clock;
     const speed = s.clockSweepSpeed();
-    // Find a boat to hold on: the farthest-out unlit ordinary boat within reach
-    if (!c.lockId || c.holdT <= 0) {
-      let best = null, bestScore = -Infinity;
-      for (const sh of ships) {
-        if (!sh.wantsLight || sh.recentlyLit) continue;
-        const d = Math.hypot(sh.pos.x - this.origin.x, sh.pos.z - this.origin.z);
-        if (d > this.reachNow) continue;
-        const a = Math.atan2(sh.pos.z - this.origin.z, sh.pos.x - this.origin.x);
-        const score = -Math.abs(angleDiff(this.angle, a)) * 2 + d * 0.05;
-        if (score > bestScore) { bestScore = score; best = sh; }
-      }
-      if (best && Math.random() < 0.02 + s.levels.clock * 0.02) { c.lockId = best.id; c.holdT = s.clockHold(); }
-    }
-    const locked = c.lockId && ships.find((sh) => sh.id === c.lockId && sh.alive);
-    if (locked) {
-      this.target = this.headingForScreen(...this.screenOf(locked.pos));
+    c.held ||= new Set();
+    if (c.holdT > 0) {
       c.holdT -= dt;
-      if (c.holdT <= 0) c.lockId = null;
-    } else {
-      c.lockId = null;
-      // Sweep back and forth across the seaward arc (north = -Z = angle -PI/2)
-      const centre = -Math.PI / 2 + 0.35, span = 1.25;
-      this.target = this.angle + c.dir * speed * 1.5;
-      const off = angleDiff(centre, this.angle);
-      if (off > span) c.dir = -1; else if (off < -span) c.dir = 1;
+      this.target = this.angle;            // ease to a stop and linger
+      return;
     }
+    for (const sh of ships) {
+      if (sh.lit && sh.wantsLight && !c.held.has(sh.id)) {
+        c.held.add(sh.id);
+        if (c.held.size > 64) c.held.clear();
+        c.holdT = s.clockHold();
+        this.target = this.angle;
+        return;
+      }
+    }
+    // Sweep back and forth across the seaward arc (north = -Z = angle -PI/2)
+    const centre = -Math.PI / 2 + 0.35, span = 1.25;
+    this.target = this.angle + c.dir * Math.max(speed * 1.5, 0.3);
+    const off = angleDiff(centre, this.angle);
+    if (off > span) c.dir = -1; else if (off < -span) c.dir = 1;
   }
 
   update(dt, t, ships, audio) {
