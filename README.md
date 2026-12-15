@@ -1,0 +1,63 @@
+# The Fog Shift (alpha)
+
+A lighthouse idle game. You keep Haar Head Light over Haar Harbour, a new outport on the North Atlantic in the 1890s. It is always dusk, and the haar is in.
+
+## Builds
+
+Each build is named after a famous harbour, in no set order. The name shows on the title screen and at the foot of the Logbook. Add every new name here so none repeats.
+
+| Build | Name | What changed |
+| --- | --- | --- |
+| Alpha 1 | (unnamed) | First playable |
+| Alpha 2 | (unnamed) | Mirrored the land, first collision fix |
+| Alpha 3 | (unnamed) | Beam in the air is the hitbox, boat lanes, both-side berths, calmer early game, waves |
+| Alpha 4 | Nantucket | Rare parcels on the pier, build names |
+| Alpha 5 | Valletta | Cove runs off screen (no pier), town on both banks with church, parcels in the square, outbound boats need the light, shorter and dimmer starting beam, route checks so boats stay off the rocks, more rocks and trees. Patch: offline earnings cut to about half of what an idle lamp earns (they were 1.4x to 6x too high) |
+
+## Run it
+
+- **Easiest:** open `dist/the-fog-shift.html` in any modern browser. It is one self-contained file with no network needed (fonts fall back to Georgia offline).
+- **From source:** serve this folder and open `index.html`, for example `npx http-server .`. ES modules don't load from `file://`, so the source version needs a server.
+- **Rebuild the single file:** `cd tools && npm install && node build.mjs`
+
+## How it plays
+
+- **Aim:** move the mouse over the water, or drag on a phone. The lamp is heavy and lags behind your hand, then catches up. Grease the turning gear to make it quicker.
+- **Lit vs. unlit:** boats creep through the fog when unlit. Once lit, they speed up about 4x, leave a bright wake and show "Making way". A boat that spends more of its trip in the light pays more when it docks.
+- **Clockwork (Auto-Sweep):** this is an upgrade, not on by default. Once fitted, it takes over the lamp 3 seconds after you stop aiming. You can stop it with the pill above the tabs.
+- **Two phases:**
+  - Phase 1 (the cove) brings rafts, birch canoes and Rodney punts.
+  - Phase 2 starts after you raise a berth 3 times and the cove becomes a town. It brings trap skiffs, jack boats, banking schooners and the mail packet.
+- **Strange visitors:**
+  - **The red punt** looks like any punt until the beam touches her, and then she is gone (+1 Curiosity). If you leave her alone, she slips away near the cove.
+  - **Schooner, no wake** (Phase 2): amber light passes through her. You need the Sea-glass lens to show her. Then she comes in and leaves 4 Curiosities.
+- **Town growth:** each berth you raise adds buildings: the stage, flakes, houses, a church, the customs house and pier lamps.
+- **Offline:** progress is saved in `localStorage`. When you come back, the "While You Kept Watch" card pays out for up to 8 hours away. Unlit boats still crawl in, and the clockwork brings in more.
+
+- **Parcels:** now and then a docking boat leaves a parcel on the pier. Tap or click it to open. Inside is a coin bundle, a letter from someone in the cove, or something odd (+1 Curiosity). Coins from boats stay automatic, so parcels are only extras.
+
+## Code map (`src/`)
+
+| File | What it does |
+| --- | --- |
+| `config.js` | All balance numbers, vessels, upgrades, townsfolk lines and log text |
+| `GameState.js` | Currencies, levels, derived stats, phase, keeper's log |
+| `SaveManager.js` | Save/load, offline income |
+| `AudioEngine.js` | Web Audio synth: surf, wind, foghorns, gear hum, chimes, fog bell |
+| `DioramaBuilder.js` | Terrain (mainland, peninsula on the left, cove on the right), sea, sky, fog, lighthouse, town |
+| `BeamSystem.js` | Lagging lamp, volumetric cones (the cone as drawn on screen is the hit zone), screen-space aiming, spotlights, reticle, clockwork sweep, hit tests |
+| `ShipManager.js` | Boat models, spread-out lanes, collision avoidance, routes, reveal/dissolve shader, docking, strange visitors |
+| `ParcelManager.js` | Rare parcels on the pier: placement, tap picking, opening |
+| `ParticlePool.js` | Pooled wake/wisp particles and DOM popups |
+| `UIController.js` | HUD, drawer tabs, Logbook, notices, townsfolk card, offline card |
+| `main.js` | Renderer, camera framing, input, event wiring, story beats |
+
+For debugging, `window.fogShift` in the console gives you `give(coins, curios)`, `buy(id)`, `step(seconds)` and `reset()`.
+
+## Not in this alpha
+
+- The Long Watch prestige and Keeper Relics
+- The Aurora lens tier and the Wireless Mast
+- Phase 3
+
+The beam, boats and fog are tuned on desktop Chrome in software rendering, so they still need checking on a real phone.

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>The Fog Shift</title>
+  <meta name="claude:search" content="The Fog Shift is a lighthouse idle game set on a foggy North Atlantic coast at dusk. The player turns the lamp of Haar Head Light to guide rafts, canoes and later fishing boats and schooners through the haar into a small cove, earning coins and curiosities, upgrading the light and growing the harbour town. It is a 3D toy-diorama game built with Three.js, with odd visitors that vanish when lit." />
+  <meta name="theme-color" content="#4f5363" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;600;700&family=IM+Fell+English:ital@0;1&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- three.js is vendored locally so the game needs no network to run -->
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="game" aria-label="Haar Head Light, the cove and the sea in fog"></canvas>
+  <div id="popups"></div>
+  <div id="aim-ring" aria-hidden="true"></div>
+
+  <!-- Top HUD -->
+  <header id="hud">
+    <div class="row">
+      <div class="pills">
+        <div class="pill glass" title="Coins"><i class="coin-ico"></i><span id="coins">0</span><small>coin</small></div>
+        <div class="pill glass eerie" title="Curiosities"><i class="curio-ico"></i><span id="curios">0</span><small>curiosities</small></div>
+      </div>
+      <button id="mute" class="pill glass" aria-label="Sound on" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path id="wave" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path id="cross" d="M23 9l-6 6M17 9l6 6" style="display:none"/></svg>
+      </button>
+    </div>
+    <div class="row">
+      <div id="lens-pill" class="pill glass eerie" title="Fresnel lens"><i class="dot"></i><span>Lens: <b id="lens-name">Amber</b></span></div>
+      <div id="fog-pill" class="pill glass eerie" title="Fog thickness"><span class="lbl">Fog, thick to the point</span><span class="meter"><i id="fog-bar"></i></span></div>
+    </div>
+  </header>
+
+  <div id="notice" class="glass" role="status"></div>
+  <div id="talk" class="glass" role="status" aria-live="polite"><div class="who"></div><div class="line"></div></div>
+
+  <!-- Bottom dock -->
+  <footer id="dock">
+    <div class="row">
+      <button id="clock-btn" class="glass" aria-pressed="true"><i class="led"></i><span>Clockwork: <b id="clock-state">running</b></span></button>
+      <span></span>
+      <div id="compass" class="glass" title="Lamp heading"><b>N</b><div id="needle"></div></div>
+    </div>
+    <div id="drawer" class="glass"><div id="panel"></div></div>
+    <nav id="tabs" class="glass" role="tablist">
+      <button role="tab" data-tab="light" aria-selected="false">Light &amp; Harbour<i class="badge"></i></button>
+      <button role="tab" data-tab="lens" class="eerie" aria-selected="false">The Lens<i class="badge"></i></button>
+      <button role="tab" data-tab="log" aria-selected="false">Logbook<i class="badge"></i></button>
+    </nav>
+  </footer>
+
+  <div id="offline"><div class="card glass">
+    <h2>While You Kept Watch</h2>
+    <p id="offline-text"></p>
+    <div class="tally"><span><i class="coin-ico"></i><b id="off-coins">0</b></span><span id="off-curio-wrap"><i class="curio-ico"></i><b id="off-curios">0</b></span></div>
+    <button class="brass" id="offline-ok">Take the tally</button>
+  </div></div>
+
+  <div id="title">
+    <h1>The Fog Shift</h1>
+    <div class="place">Haar Head Light, over Haar Harbour</div>
+    <button class="brass" id="start">Light the lamp</button>
+    <div class="fine">Build <span id="build-name"></span>. Sound plays once you begin. Turn it off with the speaker at top right.</div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

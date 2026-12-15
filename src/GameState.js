@@ -1,0 +1,150 @@
+/**
+ * GameState.js
+ * Single source of truth for the economy and progression. Systems read derived
+ * stats from here; nothing else mutates currencies or levels directly.
+ */
+import {
+  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS,
+} from './config.js';
+
+export class GameState {
+  constructor() {
+    this.reset();
+    this.listeners = new Set();
+  }
+
+  reset() {
+    this.coins = 0;
+    this.curios = 0;
+    this.levels = Object.fromEntries(UPGRADES.map((u) => [u.id, 0]));
+    this.totals = { boats: 0, litBoats: 0, coins: 0, curios: 0, tokens: 0, silents: 0 };
+    this.seen = {};          // vessel id -> count guided / sighted
+    this.log = [];           // keeper's log entries, newest first
+    this.flags = {};         // one-off story/tutorial flags
+    this.autoSweepOn = true; // only matters once clockwork is fitted
+    this.clockMinutes = 18 * 60 + 40; // the watch starts at 6.40 p.m.
+    this.parcels = 0;        // unopened parcels on the pier
+  }
+
+  /** Notify UI that something changed. */
+  emit(type, data) { for (const fn of this.listeners) fn(type, data); }
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+
+  // ----- derived stats ------------------------------------------------------
+  get phase() { return this.levels.harbour >= PHASE2_HARBOUR_LEVEL ? 2 : 1; }
+  get lensTier() { return this.levels.lens; }
+  get lens() { return LENS_TIERS[this.levels.lens]; }
+  get hasClockwork() { return this.levels.clock > 0; }
+
+  turnSpeed() { return BEAM.baseTurnSpeed + this.levels.gear * BEAM.turnSpeedPerLevel; }
+  turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * 0.35); }
+  reach() { return BEAM.baseReach + this.levels.glass * BEAM.reachPerLevel; }
+  halfWidth() { return BEAM.baseHalfWidth + this.levels.wick * BEAM.halfWidthPerLevel; }
+  litMult() { return BEAM.litSpeedMult + this.levels.wick * BEAM.litSpeedPerLevel; }
+  brightness() { return 0.62 + this.levels.wick * 0.09; }
+  clockSweepSpeed() { return 0.35 + this.levels.clock * 0.09; }
+  clockHold() { return 1.2 + this.levels.clock * 0.5; } // seconds clockwork lingers on a boat
+
+  spawnInterval() {
+    return Math.max(SPAWN.minInterval, SPAWN.baseInterval - this.levels.harbour * SPAWN.intervalPerHarbour);
+  }
+  maxBoats() { return SPAWN.baseMaxBoats + this.levels.harbour; }
+  berths() { return HARBOUR.berthsAt[Math.min(this.levels.harbour, HARBOUR.berthsAt.length - 1)]; }
+  unloadTime() { return Math.max(HARBOUR.minUnload, HARBOUR.unloadTime + this.levels.harbour * HARBOUR.unloadPerLevel); }
+  tokenChance() { return SPAWN.tokenChance + this.levels.bell * SPAWN.tokenPerBell; }
+  silentChance() { return this.phase < 2 ? 0 : SPAWN.silentChance + this.levels.bell * SPAWN.silentPerBell; }
+
+  /** Fog thickness 0..1, rises with Curiosities gathered (drives fog density + strangeness). */
+  fogThickness() { return Math.min(1, 0.15 + this.totals.curios * 0.025); }
+
+  /** Ordinary vessels that can currently arrive, as [id, def] pairs. */
+  ordinaryPool() {
+    return Object.entries(VESSELS).filter(([, v]) => v.kind === 'ordinary' && v.phase <= this.phase);
+  }
+
+  /** Average coins per arrival for the current pool (used for offline income). */
+  avgReward() {
+    const pool = this.ordinaryPool();
+    let w = 0, r = 0;
+    for (const [, v] of pool) { w += v.weight; r += v.weight * v.reward; }
+    return w ? r / w : 0;
+  }
+
+  // ----- economy --------------------------------------------------------------
+  addCoins(n) { this.coins += n; this.totals.coins += n; this.emit('wallet'); }
+  addCurios(n) { this.curios += n; this.totals.curios += n; this.emit('wallet'); }
+
+  upgrade(id) { return UPGRADES.find((u) => u.id === id); }
+  nextCost(id) {
+    const u = this.upgrade(id);
+    const l = this.levels[id];
+    if (l >= u.max) return null;
+    return u.cost(l);
+  }
+  canAfford(id) {
+    const c = this.nextCost(id);
+    return !!c && this.coins >= c.coins && this.curios >= c.curios;
+  }
+  /** Some upgrades are hidden until they make sense. */
+  isVisible(id) {
+    if (id === 'lens' || id === 'bell') return this.totals.curios > 0 || this.totals.tokens > 0;
+    if (id === 'clock') return this.totals.boats >= 3;
+    return true;
+  }
+  buy(id) {
+    if (!this.canAfford(id)) return false;
+    const c = this.nextCost(id);
+    const phaseBefore = this.phase;
+    this.coins -= c.coins;
+    this.curios -= c.curios;
+    this.levels[id] += 1;
+    this.emit('upgrade', { id, level: this.levels[id] });
+    if (this.phase !== phaseBefore) this.emit('phase', { phase: this.phase });
+    this.emit('wallet');
+    return true;
+  }
+
+  // ----- keeper's log + clock ------------------------------------------------
+  /** In-game clock text in period style, e.g. "6.52 p.m." */
+  timeText() {
+    const m = Math.floor(this.clockMinutes) % (24 * 60);
+    let h = Math.floor(m / 60);
+    const mm = String(m % 60).padStart(2, '0');
+    const pm = h >= 12;
+    h = h % 12 || 12;
+    return `${h}.${mm} ${pm ? 'p.m' : 'a.m'}`;
+  }
+  addLog(text) {
+    this.log.unshift({ text, at: Date.now() });
+    if (this.log.length > 60) this.log.length = 60;
+    this.emit('log');
+  }
+  markSeen(id) {
+    const first = !this.seen[id];
+    this.seen[id] = (this.seen[id] || 0) + 1;
+    if (first) this.emit('discover', { id });
+    return first;
+  }
+
+  // ----- persistence ----------------------------------------------------------
+  toJSON() {
+    return {
+      v: 1, coins: this.coins, curios: this.curios, levels: this.levels, totals: this.totals,
+      seen: this.seen, log: this.log, flags: this.flags, autoSweepOn: this.autoSweepOn,
+      clockMinutes: this.clockMinutes, parcels: this.parcels,
+    };
+  }
+  load(d) {
+    if (!d || d.v !== 1) return;
+    this.coins = d.coins ?? 0;
+    this.curios = d.curios ?? 0;
+    Object.assign(this.levels, d.levels || {});
+    Object.assign(this.totals, d.totals || {});
+    this.seen = d.seen || {};
+    this.log = Array.isArray(d.log) ? d.log : [];
+    this.flags = d.flags || {};
+    this.autoSweepOn = d.autoSweepOn ?? true;
+    this.clockMinutes = d.clockMinutes ?? this.clockMinutes;
+    this.parcels = d.parcels ?? 0;
+  }
+}
