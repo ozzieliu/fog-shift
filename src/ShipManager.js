@@ -566,11 +566,17 @@ export class ShipManager {
     s.pos.set(s.base.x + s.avoid.x, 0, s.base.z + s.avoid.z);
     s.group.position.x = s.pos.x; s.group.position.z = s.pos.z;
     // Bow points where she is actually going (curve plus any giving way), turned smoothly
+    // Only the forward part of the motion counts, and the bow never swings more than
+    // ~30 degrees off the course line. When a boat slows to give way, the sideways
+    // drift used to dominate and she would swing round; now she just crabs a touch.
     const mx = s.pos.x - px, mz = s.pos.z - pz;
-    const wantH = Math.hypot(mx, mz) > 1e-4 ? Math.atan2(mz, mx) : s.heading;
+    const fx = Math.cos(s.heading), fz = Math.sin(s.heading);
+    const fwd = mx * fx + mz * fz, lat = -mx * fz + mz * fx;
+    const dev = fwd > 1e-5 ? THREE.MathUtils.clamp(Math.atan2(lat, fwd), -0.5, 0.5) : 0;
+    const wantH = s.heading + dev;
     if (s.faceH === null) s.faceH = wantH;
     let dh = wantH - s.faceH; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    s.faceH += dh * Math.min(1, dt * 2.5);
+    s.faceH += THREE.MathUtils.clamp(dh * Math.min(1, dt * 2.5), -1.0 * dt, 1.0 * dt);   // boats turn at most ~1 rad/s
     s.group.rotation.y = -s.faceH;
 
     // --- milestones

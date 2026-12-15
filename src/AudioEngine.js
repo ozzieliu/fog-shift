@@ -243,6 +243,21 @@ export class AudioEngine {
     o.connect(g).connect(this.master); o.start(tk); o.stop(tk + 0.25);
   }
 
+  /** Winding the clock: a run of ratchet clicks, quickening, then the pawl drops. */
+  windClock() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    let tt = t;
+    for (let i = 0; i < 16; i++) {
+      tt += 0.09 - i * 0.003;
+      const src = c.createBufferSource(); src.buffer = this._knock ||= this.noiseBuffer(0.05);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200 - i * 40; bp.Q.value = 6;
+      const g = c.createGain(); this.env(g, tt, 0.0008, 0.06, 0.025);
+      src.connect(bp).connect(g).connect(this.master); src.start(tt);
+    }
+    this.bell(880, 0.012, tt - t + 0.08, 0.5);
+  }
+
   /** Marimba-ish arpeggio (kept for parcels). */
   chime(lit = false) {
     if (!this.ctx) return;

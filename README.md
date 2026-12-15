@@ -15,6 +15,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 | Alpha 5 | Valletta | Cove runs off screen (no pier), town on both banks with church, parcels in the square, outbound boats need the light, shorter and dimmer starting beam, route checks so boats stay off the rocks, more rocks and trees. Patches: 75% fewer rocks; offline earnings cut to about half of what an idle lamp earns (they were 1.4x to 6x too high) |
 | Alpha 6 | Kinsale | Weather nights (clear, drizzle, thick haar), buildings for each upgrade, chimney smoke and lit windows, townsfolk visits with new lines, Letters collection in the Logbook |
 | Alpha 7 | Hobart | Boats come in along the coast from both sides and give way (both alter to starboard head-on) instead of dancing; V-shaped wakes that linger; Kit no longer fetches parcels; clockwork renamed the revolving machine and slowed; lighter fog banks; fog meter by the weather; speech bubbles from the speaker's building; ship's bell on arrival and rope-and-knot on departure; graphics pass (ground mist, smooth terrain, wet rock in rain, beam pool of light); boat detail (trim, thwarts, filling sails, rowing, lanterns); phone layout and auto quality; boats out of the lamp's reach sail faster and boats in safe free their place |
+| Alpha 8 | Portsmouth | Boats no longer spin while giving way; back to the Clockwork, now wound by hand: it runs for a set time per winding and caps idle and offline income |
 
 ## Run it
 
@@ -26,7 +27,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 
 - **Aim:** move the mouse over the water, or drag on a phone. The lamp is heavy and lags behind your hand, then catches up. Grease the turning gear to make it quicker.
 - **Lit vs. unlit:** boats creep through the fog when unlit. Once lit, they speed up about 4x, leave a bright wake and show "Making way". A boat that spends more of its trip in the light pays more when it docks.
-- **Revolving machine (Auto-Sweep):** this is an upgrade, not on by default. Once fitted, it turns the lamp slowly across the sea 3 seconds after you stop aiming, and lingers on boats it lights. You can stop it with the pill above the tabs.
+- **Clockwork (Auto-Sweep):** an upgrade, not on by default. Once fitted and wound, it turns the lamp slowly across the sea 3 seconds after you stop aiming, and lingers on boats it lights. A winding runs 15 minutes, plus 15 per set of heavier weights (up to 2 hours). Tap the pill above the tabs to wind it.
 - **Two phases:**
   - Phase 1 (the cove) brings rafts, birch canoes and Rodney punts.
   - Phase 2 starts after you raise a berth 3 times and the cove becomes a town. It brings trap skiffs, jack boats, banking schooners and the mail packet.
@@ -34,7 +35,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
   - **The red punt** looks like any punt until the beam touches her, and then she is gone (+1 Curiosity). If you leave her alone, she slips away near the cove.
   - **Schooner, no wake** (Phase 2): amber light passes through her. You need the Sea-glass lens to show her. Then she comes in and leaves 4 Curiosities.
 - **Town growth:** each berth you raise adds buildings: the stage, flakes, houses, a church, the customs house and pier lamps.
-- **Offline:** progress is saved in `localStorage`. When you come back, the "While You Kept Watch" card pays out for up to 8 hours away. Unlit boats still crawl in, and the revolving machine brings in more.
+- **Offline:** progress is saved in `localStorage`. When you come back, the "While You Kept Watch" card pays out for up to 8 hours away. Unlit boats creep in for the first 10 minutes away; after that, income only continues while the clockwork is still wound.
 
 - **Parcels:** now and then a docking boat leaves a parcel on the pier. Tap or click it to open. Inside is a coin bundle, a letter from someone in the cove, or something odd (+1 Curiosity). Coins from boats stay automatic, so parcels are only extras.
 
@@ -47,7 +48,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 | `SaveManager.js` | Save/load, offline income |
 | `AudioEngine.js` | Web Audio synth: surf, wind, foghorns, gear hum, chimes, fog bell |
 | `DioramaBuilder.js` | Terrain (mainland, peninsula on the left, cove on the right), sea, sky, fog, lighthouse, town |
-| `BeamSystem.js` | Lagging lamp, volumetric cones (the cone as drawn on screen is the hit zone), screen-space aiming, spotlights, reticle, revolving-machine sweep, hit tests |
+| `BeamSystem.js` | Lagging lamp, volumetric cones (the cone as drawn on screen is the hit zone), screen-space aiming, spotlights, reticle, clockwork sweep, hit tests |
 | `ShipManager.js` | Boat models, spread-out lanes, collision avoidance, routes, reveal/dissolve shader, docking, strange visitors |
 | `ParcelManager.js` | Rare parcels in the town square: placement, tap picking, opening |
 | `WeatherSystem.js` | Clear, drizzle and thick haar nights: gameplay multipliers, fog easing, rain |

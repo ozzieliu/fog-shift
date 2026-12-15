@@ -4,7 +4,7 @@
  * stats from here; nothing else mutates currencies or levels directly.
  */
 import {
-  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS, WEATHER,
+  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS, WEATHER, CLOCK,
 } from './config.js';
 
 export class GameState {
@@ -21,7 +21,7 @@ export class GameState {
     this.seen = {};          // vessel id -> count guided / sighted
     this.log = [];           // keeper's log entries, newest first
     this.flags = {};         // one-off story/tutorial flags
-    this.autoSweepOn = true; // only matters once clockwork is fitted
+    this.clockLeft = 0;      // seconds the clockwork will run before it needs winding
     this.clockMinutes = 18 * 60 + 40; // the watch starts at 6.40 p.m.
     this.parcels = 0;        // unopened parcels in the square
     this.weather = { kind: WEATHER.first, left: WEATHER.firstChange };
@@ -39,6 +39,10 @@ export class GameState {
   get lensTier() { return this.levels.lens; }
   get lens() { return LENS_TIERS[this.levels.lens]; }
   get hasClockwork() { return this.levels.clock > 0; }
+  /** Seconds one winding runs at the current level. */
+  clockRun() { return this.levels.clock > 0 ? (CLOCK.baseMins + (this.levels.clock - 1) * CLOCK.perLevelMins) * 60 : 0; }
+  get clockRunning() { return this.hasClockwork && this.clockLeft > 0; }
+  wind() { if (!this.hasClockwork) return false; const was = this.clockLeft; this.clockLeft = this.clockRun(); this.emit('wound', { was }); return true; }
 
   turnSpeed() { return BEAM.baseTurnSpeed + this.levels.gear * BEAM.turnSpeedPerLevel; }
   turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * 0.35); }
@@ -135,7 +139,7 @@ export class GameState {
   toJSON() {
     return {
       v: 1, coins: this.coins, curios: this.curios, levels: this.levels, totals: this.totals,
-      seen: this.seen, log: this.log, flags: this.flags, autoSweepOn: this.autoSweepOn,
+      seen: this.seen, log: this.log, flags: this.flags, clockLeft: this.clockLeft,
       clockMinutes: this.clockMinutes, parcels: this.parcels, weather: this.weather,
     };
   }
@@ -148,7 +152,8 @@ export class GameState {
     this.seen = d.seen || {};
     this.log = Array.isArray(d.log) ? d.log : [];
     this.flags = d.flags || {};
-    this.autoSweepOn = d.autoSweepOn ?? true;
+    // Older saves had no winding: give them a fresh wind so nothing stops on load
+    this.clockLeft = d.clockLeft ?? (this.levels.clock > 0 ? this.clockRun() : 0);
     this.clockMinutes = d.clockMinutes ?? this.clockMinutes;
     this.parcels = d.parcels ?? 0;
     if (d.weather && WEATHER.kinds[d.weather.kind]) this.weather = { kind: d.weather.kind, left: d.weather.left ?? WEATHER.minSecs };

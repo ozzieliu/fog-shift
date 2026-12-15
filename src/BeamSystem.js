@@ -211,7 +211,7 @@ export class BeamSystem {
 
   get playerControlling() { return this.time - this.lastInput < BEAM.idleTakeoverDelay; }
   get clockworkActive() {
-    return this.state.hasClockwork && this.state.autoSweepOn && !this.playerControlling;
+    return this.state.clockRunning && !this.playerControlling;
   }
 
   /** Angles of each active beam (heading + lens offset). */
@@ -246,7 +246,7 @@ export class BeamSystem {
 
   /** Clockwork: sweep, and linger on the nearest unlit boat. */
   /**
-   * The revolving machine: a slow, steady sweep across the seaward arc, the way a
+   * The clockwork: a slow, steady sweep across the seaward arc, the way a
    * weight-driven light turns. When the beam falls on a boat that needs it, the
    * machine lingers there a moment (longer with heavier weights), then goes on.
    */

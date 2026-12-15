@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Hobart', number: 7, stage: 'alpha' };
+export const BUILD = { name: 'Portsmouth', number: 8, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -113,7 +113,14 @@ export const HARBOUR = {
   berthsAt: [2, 2, 3, 3, 4, 4, 5], // berths by harbour level (both sides of the pier from the start)
 };
 
+/** The clockwork runs for a set time per winding; heavier weights run longer. */
+export const CLOCK = {
+  baseMins: 15,           // first fitting
+  perLevelMins: 15,       // each set of heavier weights (8 levels: up to 2 hours)
+};
+
 export const OFFLINE = {
+  unwoundMins: 10,          // with no clockwork running, boats only creep in for the first few minutes away
   capHours: 8,
   weatherFactor: 0.96,      // average of the three weathers
   efficiency: 0.33,         // share of unlit throughput earned while away
@@ -141,8 +148,8 @@ export const UPGRADES = [
   },
   {
     id: 'clock', tab: 'light', max: 8,
-    title: (l) => (l === 0 ? 'Fit the revolving machine' : 'Hang heavier weights'),
-    desc: (l) => (l === 0 ? 'Weights and gears turn the lamp, slow and steady, when you leave it be.' : 'The machine turns a little quicker and lingers longer on a boat.'),
+    title: (l) => (l === 0 ? 'Fit the clockwork' : 'Hang heavier weights'),
+    desc: (l) => (l === 0 ? `A falling weight turns the lamp, slow and steady, when you leave it be. Runs ${CLOCK.baseMins} minutes a winding.` : `Runs ${CLOCK.perLevelMins} minutes longer a winding, turns a touch quicker, and lingers longer on a boat.`),
     cost: (l) => ({ coins: l === 0 ? 140 : grow(120, 1.75, l), curios: 0 }),
   },
   {

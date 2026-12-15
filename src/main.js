@@ -226,7 +226,7 @@ function openParcel(i) {
 // Upgrades
 // ---------------------------------------------------------------------------
 const UPGRADE_LOG = {
-  gear: 'Greased the turning gear', wick: 'Trimmed the wick', clock: 'Fitted the revolving machine',
+  gear: 'Greased the turning gear', wick: 'Trimmed the wick', clock: 'Fitted the clockwork',
   harbour: 'Raised a berth at the stage', lens: 'Ground the lens', bell: 'Hung the fog bell higher', glass: 'Fitted the long glass',
 };
 const popping = [];
@@ -248,12 +248,13 @@ const ui = new UIController(state, {
     audio.purchase();
     const l = state.levels[id];
     let text = UPGRADE_LOG[id];
-    if (id === 'clock' && l > 1) text = 'Hung heavier weights on the revolving machine';
+    if (id === 'clock' && l > 1) text = 'Hung heavier weights on the clockwork';
     if (id === 'bell' && l === 1) text = 'Hung a fog bell by the tower';
     if (id === 'lens') text = l === 1 ? 'Ground the lens to sea-glass. Two beams now' : 'Ground the lens again. Heather, three beams';
     state.addLog(LOG.upgrade(state.timeText(), text));
     if (id === 'wick' && l === 1) say('wick');
-    if (id === 'clock' && l === 1) { say('clockwork'); ui.notice('The revolving machine turns the lamp when you leave it be. Slow and steady, like a proper light.', 6); }
+    if (id === 'clock') state.wind();
+    if (id === 'clock' && l === 1) { say('clockwork'); ui.notice(`The clockwork turns the lamp when you leave it be. It runs ${Math.round(state.clockRun() / 60)} minutes a winding. ${usedTouch ? 'Tap' : 'Click'} it to wind.`, 7); }
     if (id === 'lens' && l === 1) say('lens');
     if (id === 'harbour' && l === 1) say('harbour');
     if (id === 'harbour' && l === 4) visit('b_customs');
@@ -264,9 +265,14 @@ const ui = new UIController(state, {
     applyFog();
     saves.save();
   },
-  toggleClock() {
-    state.autoSweepOn = !state.autoSweepOn;
+  windClock() {
     audio.unlock();
+    if (!state.hasClockwork) return;
+    const wasDown = !state.clockRunning;
+    state.wind();
+    audio.windClock();
+    if (wasDown) state.addLog(`${state.timeText()}. Wound the clock.`);
+    saves.save();
   },
   toggleMute() {
     audio.unlock();
@@ -363,6 +369,7 @@ try { if (localStorage.getItem('fogshift.muted') === '1') { audio.muted = true; 
 syncTown(false);
 beam.syncLens();
 let pendingOffline = saves.computeOffline(savedAt);
+if (savedAt) state.clockLeft = Math.max(0, state.clockLeft - Math.min((Date.now() - savedAt) / 1000, 8 * 3600));
 let started = false;
 let hintTimer = 6;
 
@@ -390,6 +397,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); saves.save(); }
   else if (hiddenAt && started) {
     const r = saves.computeOffline(hiddenAt);
+    state.clockLeft = Math.max(0, state.clockLeft - (Date.now() - hiddenAt) / 1000);
     if (r) grantOffline(r);
     hiddenAt = 0;
   }
@@ -472,6 +480,15 @@ function step(dt) {
     state.clockMinutes += dt / 6;               // one watch-minute every six seconds
     if (state.clockMinutes > 22 * 60) state.clockMinutes = 18 * 60 + 40;
     saves.tick(dt);
+    // The weight falls while the clock is wound; when it reaches the bottom the lamp stops turning
+    if (state.clockRunning) {
+      state.clockLeft -= dt;
+      if (state.clockLeft <= 0) {
+        state.clockLeft = 0;
+        state.addLog(`${state.timeText()}. Clockwork run down.`);
+        ui.notice(`The clockwork has run down. ${usedTouch ? 'Tap' : 'Click'} it to wind.`, 6);
+      }
+    }
     // Tutorial nudges
     hintTimer -= dt;
     if (hintTimer <= 0 && !state.flags.firstLit) {

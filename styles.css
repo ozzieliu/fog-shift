@@ -235,3 +235,6 @@ body:not(.eerie-on) #talk { top: 0; }
   .pills { gap: 6px; }
 }
 .visit-mark { min-height: 44px; }
+
+#clock-btn.rundown { border-color: rgba(230, 201, 135, 0.8); animation: wxPulse 1.6s ease-out infinite; }
+#clock-btn.low .led { background: #d98a3a; box-shadow: 0 0 8px #d98a3a; }

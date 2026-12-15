@@ -60,11 +60,15 @@ export class SaveManager {
     const route = 62;                                  // typical route length
     const rate = Math.min(1 / s.spawnInterval(), s.maxBoats() / (route / 0.5));
     const clockF = s.hasClockwork ? OFFLINE.clockFactor + (s.levels.clock - 1) * OFFLINE.clockPerLevel : 1;
-    const arrivals = away * rate * OFFLINE.efficiency * clockF;
+    // Idle income is capped by the winding: boats creep in for a few minutes on
+    // their own, and for as long as the clockwork runs it brings in more.
+    const runSecs = s.hasClockwork ? Math.min(away, s.clockLeft) : 0;
+    const creepSecs = Math.min(away, Math.max(OFFLINE.unwoundMins * 60, runSecs));
+    const arrivals = rate * OFFLINE.efficiency * (creepSecs + runSecs * (clockF - 1));
     const boats = Math.floor(arrivals);
     const coins = Math.floor(arrivals * s.avgReward() * OFFLINE.weatherFactor);
     // A few strange things are always seen on a long watch.
     const curios = Math.floor(arrivals * s.tokenChance() / s.wx.strange * 0.3);
-    return { seconds: away, boats, coins, curios };
+    return { seconds: away, boats, coins, curios, runSecs, ranDown: s.hasClockwork && s.clockLeft > 0 && away > s.clockLeft, unwound: s.hasClockwork && s.clockLeft <= 0 };
   }
 }
