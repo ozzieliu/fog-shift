@@ -438,7 +438,7 @@ export class ShipManager {
 
     // --- speed: crawl unlit, make way lit. Once paid, they go about their business.
     const base = s.def.speed;
-    let want = s.lit ? base * st.litMult() : base;
+    let want = s.lit ? base * st.litMult() : base * st.wx.unlit;
     if (s.paid) want = base * 2;
     if (s.vanishT > 0) want *= 0.3;
     if (s.brake) want *= 0.5;

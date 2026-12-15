@@ -1,6 +1,6 @@
 /**
  * ParcelManager.js
- * Now and then a boat leaves a parcel on the pier. Parcels pile up (up to a
+ * Now and then a boat leaves a parcel in the town square. Parcels pile up (up to a
  * few) until the keeper taps one open. They hold extras only: a coin bundle,
  * a letter from someone in the cove, or something odd. Main income stays
  * automatic, so idle play is never held up by an unopened parcel.
@@ -34,7 +34,7 @@ export class ParcelManager {
       g.rotation.y = Math.random() * 0.6 - 0.3;
       g.visible = false;
       scene.add(g);
-      return { g, halo, active: false, t: 0, baseY: p.y };
+      return { g, halo, active: false, t: 0, age: 0, baseY: p.y };
     });
     this._v = new THREE.Vector3();
     this.restore(state.parcels || 0);
@@ -46,7 +46,7 @@ export class ParcelManager {
 
   place(i, fresh = true) {
     const it = this.items[i];
-    it.active = true; it.g.visible = true; it.t = fresh ? 0 : 1;
+    it.active = true; it.g.visible = true; it.t = fresh ? 0 : 1; it.age = 0;
     this.state.parcels = this.count;
   }
 
@@ -76,6 +76,9 @@ export class ParcelManager {
     return best;
   }
 
+  /** Index of a parcel that has waited longer than `secs`, or -1. */
+  overdue(secs) { return this.items.findIndex((i) => i.active && i.t >= 1 && i.age > secs); }
+
   /** Open parcel i; returns its position for popups. */
   open(i) {
     const it = this.items[i];
@@ -87,6 +90,7 @@ export class ParcelManager {
   update(dt, t) {
     for (const it of this.items) {
       if (!it.active) continue;
+      it.age += dt;
       // drop onto the pier with a small bounce when new
       it.t = Math.min(1, it.t + dt * 1.6);
       const k = it.t;

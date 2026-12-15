@@ -4,7 +4,7 @@
  * stats from here; nothing else mutates currencies or levels directly.
  */
 import {
-  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS,
+  BEAM, SPAWN, HARBOUR, UPGRADES, VESSELS, PHASE2_HARBOUR_LEVEL, LENS_TIERS, WEATHER, KIT_WAIT,
 } from './config.js';
 
 export class GameState {
@@ -23,7 +23,11 @@ export class GameState {
     this.flags = {};         // one-off story/tutorial flags
     this.autoSweepOn = true; // only matters once clockwork is fitted
     this.clockMinutes = 18 * 60 + 40; // the watch starts at 6.40 p.m.
-    this.parcels = 0;        // unopened parcels on the pier
+    this.parcels = 0;        // unopened parcels in the square
+    this.weather = { kind: WEATHER.first, left: WEATHER.firstChange };
+    // Live weather multipliers (reach eases in; the rest switch at once). Set by WeatherSystem.
+    this.wx = { reach: 1, unlit: 1, reward: 1, strange: 1 };
+    this.boatsTonight = 0;   // since the page was opened; lights windows in town
   }
 
   /** Notify UI that something changed. */
@@ -38,7 +42,7 @@ export class GameState {
 
   turnSpeed() { return BEAM.baseTurnSpeed + this.levels.gear * BEAM.turnSpeedPerLevel; }
   turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * 0.35); }
-  reach() { return BEAM.baseReach + this.levels.glass * BEAM.reachPerLevel; }
+  reach() { return (BEAM.baseReach + this.levels.glass * BEAM.reachPerLevel) * this.wx.reach; }
   halfWidth() { return BEAM.baseHalfWidth + this.levels.wick * BEAM.halfWidthPerLevel; }
   litMult() { return BEAM.litSpeedMult + this.levels.wick * BEAM.litSpeedPerLevel; }
   brightness() { return 0.62 + this.levels.wick * 0.09; }
@@ -51,8 +55,10 @@ export class GameState {
   maxBoats() { return SPAWN.baseMaxBoats + this.levels.harbour; }
   berths() { return HARBOUR.berthsAt[Math.min(this.levels.harbour, HARBOUR.berthsAt.length - 1)]; }
   unloadTime() { return Math.max(HARBOUR.minUnload, HARBOUR.unloadTime + this.levels.harbour * HARBOUR.unloadPerLevel); }
-  tokenChance() { return SPAWN.tokenChance + this.levels.bell * SPAWN.tokenPerBell; }
-  silentChance() { return this.phase < 2 ? 0 : SPAWN.silentChance + this.levels.bell * SPAWN.silentPerBell; }
+  tokenChance() { return (SPAWN.tokenChance + this.levels.bell * SPAWN.tokenPerBell) * this.wx.strange; }
+  silentChance() { return this.phase < 2 ? 0 : (SPAWN.silentChance + this.levels.bell * SPAWN.silentPerBell) * this.wx.strange; }
+  /** Seconds a parcel sits before Kit fetches it; Infinity until Kit is hired. */
+  kitWait() { return this.levels.kit > 0 ? KIT_WAIT[this.levels.kit - 1] : Infinity; }
 
   /** Fog thickness 0..1, rises with Curiosities gathered (drives fog density + strangeness). */
   fogThickness() { return Math.min(1, 0.15 + this.totals.curios * 0.025); }
@@ -89,6 +95,7 @@ export class GameState {
   isVisible(id) {
     if (id === 'lens' || id === 'bell') return this.totals.curios > 0 || this.totals.tokens > 0;
     if (id === 'clock') return this.totals.boats >= 3;
+    if (id === 'kit') return !!this.flags.firstParcel;
     return true;
   }
   buy(id) {
@@ -131,7 +138,7 @@ export class GameState {
     return {
       v: 1, coins: this.coins, curios: this.curios, levels: this.levels, totals: this.totals,
       seen: this.seen, log: this.log, flags: this.flags, autoSweepOn: this.autoSweepOn,
-      clockMinutes: this.clockMinutes, parcels: this.parcels,
+      clockMinutes: this.clockMinutes, parcels: this.parcels, weather: this.weather,
     };
   }
   load(d) {
@@ -146,5 +153,6 @@ export class GameState {
     this.autoSweepOn = d.autoSweepOn ?? true;
     this.clockMinutes = d.clockMinutes ?? this.clockMinutes;
     this.parcels = d.parcels ?? 0;
+    if (d.weather && WEATHER.kinds[d.weather.kind]) this.weather = { kind: d.weather.kind, left: d.weather.left ?? WEATHER.minSecs };
   }
 }

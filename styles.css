@@ -180,3 +180,32 @@ body.drawer-open #drawer { max-height: 40vh; opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   #drawer, #talk, #notice, .meter i, #title { transition: none; }
 }
+
+/* ---------- weather pill ---------- */
+#wx-pill { gap: 7px; font-size: 14px; font-weight: 600; }
+#wx-ico { width: 12px; height: 12px; border-radius: 50%; background: #cfd6dc; box-shadow: 0 0 6px rgba(220, 230, 240, 0.5); }
+#wx-pill[data-kind=drizzle] #wx-ico { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #8fb0c8; box-shadow: none; }
+#wx-pill[data-kind=haar] #wx-ico { width: 16px; height: 8px; border-radius: 4px; background: #9aa0ae; box-shadow: 0 4px 0 -1px #7d8290; }
+#wx-pill.changed { animation: wxPulse 1.6s ease-out 2; }
+@keyframes wxPulse { 0% { box-shadow: 0 0 0 0 rgba(230, 201, 135, 0.7); } 100% { box-shadow: 0 0 0 12px rgba(230, 201, 135, 0); } }
+
+/* ---------- townsfolk visits ---------- */
+#visits { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
+.visit-mark {
+  position: absolute; left: 0; top: 0; display: none; pointer-events: auto; cursor: pointer;
+  min-width: 44px; min-height: 36px; padding: 2px 12px 8px; border: 1px solid rgba(201, 164, 92, 0.55); border-radius: 16px 16px 16px 4px;
+  background: rgba(28, 31, 42, 0.82); color: #f3e3bd; font: 700 22px/1 var(--head); letter-spacing: 1px;
+  box-shadow: 0 0 14px rgba(255, 200, 120, 0.35);
+}
+.visit-mark.on { display: block; }
+
+/* ---------- letters ---------- */
+.letters-who { font: 400 16px var(--head); color: #f1ead9; display: flex; justify-content: space-between; margin: 6px 2px 2px; }
+.letters-who span { font: 600 13px var(--body); color: var(--muted); }
+.letter { padding: 8px 12px; border-radius: 10px; background: rgba(255, 244, 220, 0.06); border-left: 3px solid rgba(201, 164, 92, 0.5); font: italic 400 15px/1.4 var(--head); color: #e4dccb; }
+.letter.missing { color: #77736b; border-left-color: rgba(120, 120, 120, 0.3); background: rgba(255, 255, 255, 0.02); }
+@media (max-width: 480px) {
+  /* keep coins, curiosities and the weather on one row on phones */
+  .pill.eerie small { display: none; }
+  #wx-pill { padding-left: 10px; padding-right: 12px; }
+}

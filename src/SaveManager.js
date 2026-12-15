@@ -62,9 +62,9 @@ export class SaveManager {
     const clockF = s.hasClockwork ? OFFLINE.clockFactor + (s.levels.clock - 1) * OFFLINE.clockPerLevel : 1;
     const arrivals = away * rate * OFFLINE.efficiency * clockF;
     const boats = Math.floor(arrivals);
-    const coins = Math.floor(arrivals * s.avgReward());
+    const coins = Math.floor(arrivals * s.avgReward() * OFFLINE.weatherFactor);
     // A few strange things are always seen on a long watch.
-    const curios = Math.floor(arrivals * s.tokenChance() * 0.3);
+    const curios = Math.floor(arrivals * s.tokenChance() / s.wx.strange * 0.3);
     return { seconds: away, boats, coins, curios };
   }
 }

@@ -33,6 +33,7 @@ export class AudioEngine {
     this.master.connect(comp).connect(this.ctx.destination);
     this.buildBed();
     this.buildHum();
+    this.buildRain();
   }
 
   setMuted(m) {
@@ -78,6 +79,39 @@ export class AudioEngine {
 
     surf.start(); swell.start(); wind.start(); gust.start();
   }
+
+  /** Rain hiss, faded in and out by the weather. */
+  buildRain() {
+    const c = this.ctx;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuffer(5); src.loop = true;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
+    this.rainGain = c.createGain(); this.rainGain.gain.value = 0;
+    src.connect(hp).connect(lp).connect(this.rainGain).connect(this.master);
+    src.start();
+  }
+
+  /** 0..1 rain level (eased by the weather). */
+  setRain(level) {
+    if (!this.rainGain) return;
+    this.rainGain.gain.setTargetAtTime(level * 0.09, this.ctx.currentTime, 0.5);
+  }
+
+  /** A far-off foghorn somewhere down the coast, for thick haar. */
+  distantHorn() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const out = c.createGain(); this.env(out, t, 0.8, 0.035, 2.8);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 240;
+    f.connect(out).connect(this.master);
+    [1, 1.008].forEach((m) => {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 61.7 * m;
+      o.connect(f); o.start(t); o.stop(t + 3.8);
+    });
+  }
+
+  /** Church bell across the water when a boat comes in safe. */
+  churchBell() { this.bell(392, 0.03, 0, 2.6); this.bell(784, 0.008, 0, 1.4); }
 
   /** Low mechanical hum + tick for the turning gear. Level set each frame. */
   buildHum() {

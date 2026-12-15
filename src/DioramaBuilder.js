@@ -120,6 +120,10 @@ export class DioramaBuilder {
     this.time = 0;
     this.buildings = [];     // { group, minLevel }
     this.windowMats = [];
+    this.houses = [];        // groups with a chimney (smoke) and windows
+    this.props = [];         // { obj, test(levels), key } upgrade-driven buildings
+    this.windowsLit = 1;     // how many houses have a lamp in the window
+    this.wind = 0.5;
   }
 
   build() {
@@ -131,6 +135,7 @@ export class DioramaBuilder {
     this.buildTown();
     this.buildFogBanks();
     this.buildTrees();
+    this.buildUpgradeProps();
   }
 
   // ----- sky + fog -----------------------------------------------------------
@@ -367,7 +372,11 @@ export class DioramaBuilder {
     roof.rotation.y = 0;
     const chimney = box(0.14, 0.35, 0.14, M.stone); chimney.position.set(0.35, 1.35, 0); g.add(chimney);
     const wm = M.window.clone();
+    wm.userData.house = g;
+    wm.userData.lit = 0;
     this.windowMats.push(wm);
+    g.userData.chimney = new THREE.Vector3(0.35, 1.6, 0);
+    this.houses.push(g);
     [[-0.3, 0.5, 0.48], [0.3, 0.5, 0.48]].forEach(([wx, wy, wz]) => {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.24), wm);
       w.position.set(wx, wy, wz); g.add(w);
@@ -412,6 +421,7 @@ export class DioramaBuilder {
     const cw2 = cw.clone(); cw2.position.z = -0.6; church.add(cw2);
     church.scale.setScalar(1.25); church.userData.baseScale = 1.25;
     add(0, at(church, -5.0, 10.6, 0.15));
+    this.church = church;
 
     // Level 0: Maud's store, a house, the warehouse and the square (parcels land there)
     add(0, at(this.makeHouse(0xb88a3c, 1.5, 0x5b2a22), 8.0, 8.6, -0.3));
@@ -479,6 +489,106 @@ export class DioramaBuilder {
     return shown;
   }
 
+  // ----- buildings and fittings that come with upgrades -----------------------
+  buildUpgradeProps() {
+    const at = (obj, x, z, rot = 0) => this.placeOnLand(obj, x, z, rot);
+    const prop = (key, test, obj) => { obj.visible = false; this.props.push({ key, test, obj }); return obj; };
+    const tar = new THREE.MeshStandardMaterial({ color: 0x2e2a26, roughness: 0.9, flatShading: true });
+
+    // Lighthouse: a steam vent from the gear house (gear), a clock face (clockwork)
+    const { x: lx, z: lz } = WORLD.lighthouse;
+    const ly = heightAt(lx, lz) - 0.1;
+    const vent = new THREE.Group();
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), M.iron); pipe.position.y = 0.45; vent.add(pipe);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.12, 6), M.iron); cap.position.y = 0.92; vent.add(cap);
+    vent.position.set(lx + 2.0, heightAt(lx + 1.4, lz + 1.6) + 1.2, lz + 1.4);
+    this.scene.add(vent);
+    prop('vent', (l) => l.gear >= 1, vent);
+    this.steamAt = new THREE.Vector3(vent.position.x, vent.position.y + 1.0, vent.position.z);
+
+    const clock = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.34, 18), new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.6, emissive: 0x403020, emissiveIntensity: 0.4 }));
+    clock.add(face);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 5, 18), M.iron); clock.add(rim);
+    const handMat = new THREE.MeshBasicMaterial({ color: 0x1d1b18 });
+    this.hourHand = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 0.17), handMat); this.hourHand.geometry.translate(0, 0.08, 0); this.hourHand.position.z = 0.01;
+    this.minHand = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.26), handMat); this.minHand.geometry.translate(0, 0.12, 0); this.minHand.position.z = 0.012;
+    clock.add(this.hourHand, this.minHand);
+    const H = WORLD.lanternHeight - 1.4;
+    clock.position.set(lx, ly + H * 0.5, lz + 0.84);
+    clock.rotation.x = -0.05;
+    this.scene.add(clock);
+    prop('clockface', (l) => l.clock >= 1, clock);
+
+    // Church: a lookout gallery under the spire (long glass)
+    const look = new THREE.Group();
+    const deck = box(0.9, 0.06, 0.9, M.wood); look.add(deck);
+    for (const [px, pz] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) {
+      const post = box(0.04, 0.3, 0.04, M.wood); post.position.set(px, 0.15, pz); look.add(post);
+    }
+    const railA = box(0.9, 0.03, 0.03, M.wood); railA.position.set(0, 0.3, 0.42); look.add(railA);
+    const railB = railA.clone(); railB.position.z = -0.42; look.add(railB);
+    look.position.set(0, 2.42, 1.25);
+    this.church.add(look);
+    prop('lookout', (l) => l.glass >= 1, look);
+
+    // East bank: the chandlery (wick 3), an oil shed (wick 6), the cooperage (harbour 2)
+    const chand = this.makeHouse(0x3f5560, 1.35, 0x2f2b28);
+    const sign = box(0.5, 0.18, 0.04, M.wood); sign.position.set(0, 0.85, 0.5); chand.add(sign);
+    for (let i = 0; i < 3; i++) { const coil = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.04, 5, 10), tar); coil.rotation.x = Math.PI / 2; coil.position.set(-0.75, 0.05 + i * 0.08, 0.35); chand.add(coil); }
+    prop('chandlery', (l) => l.wick >= 3, at(chand, 8.3, 12.7, -0.2));
+
+    const shed = new THREE.Group();
+    const sb = box(1.1, 0.7, 0.8, M.greyWood); sb.position.y = 0.35; shed.add(sb);
+    const sr = this.gableRoof(1.2, 0.35, 0.9, M.roof); sr.position.y = 0.7; shed.add(sr);
+    for (let i = 0; i < 3; i++) { const b = this.barrel(); b.position.set(-0.75 + (i % 2) * 0.05, 0.16, -0.2 + i * 0.28); shed.add(b); }
+    shed.scale.setScalar(1.25); shed.userData.baseScale = 1.25;
+    prop('oilshed', (l) => l.wick >= 6, at(shed, 16.8, 12.0, 0.4));
+
+    const coop = new THREE.Group();
+    const cb = box(1.3, 0.8, 1.0, M.wood); cb.position.y = 0.4; coop.add(cb);
+    const cr = this.gableRoof(1.42, 0.45, 1.1, M.roof); cr.position.y = 0.8; coop.add(cr);
+    for (let i = 0; i < 4; i++) { const b = this.barrel(); b.position.set(0.85, 0.16 + (i > 2 ? 0.3 : 0), -0.35 + (i % 3) * 0.32); coop.add(b); }
+    coop.scale.setScalar(1.3); coop.userData.baseScale = 1.3;
+    prop('cooperage', (l) => l.harbour >= 2, at(coop, 11.4, 15.4, -0.25));
+
+    // West bank: the net loft (harbour 1), the schoolhouse (harbour 3)
+    const loft = new THREE.Group();
+    const lb = box(2.0, 0.75, 0.9, M.greyWood); lb.position.y = 0.38; loft.add(lb);
+    const lr = this.gableRoof(2.1, 0.4, 1.0, M.roof); lr.rotation.y = 0; lr.position.y = 0.75; lr.scale.set(1, 1, 1); loft.add(lr);
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5), new THREE.MeshStandardMaterial({ color: 0x4a5a52, roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+    net.position.set(0, 0.5, 0.47); loft.add(net);
+    loft.scale.setScalar(1.2); loft.userData.baseScale = 1.2;
+    prop('netloft', (l) => l.harbour >= 1, at(loft, -1.0, 15.6, 0.15));
+
+    const school = this.makeHouse(0xc9c1ae, 1.45, 0x6b3a2c);
+    const cup = box(0.22, 0.25, 0.22, M.white); cup.position.set(-0.2, 1.65, 0); school.add(cup);
+    const cupRoof = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.25, 4), M.roof); cupRoof.position.set(-0.2, 1.9, 0); cupRoof.rotation.y = Math.PI / 4; school.add(cupRoof);
+    prop('school', (l) => l.harbour >= 3, at(school, -8.8, 15.4, 0.1));
+  }
+
+  barrel() {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 8), M.wood);
+    b.castShadow = true;
+    return b;
+  }
+
+  /** Show fittings for the current upgrade levels. Returns { shown: [obj], keys: [key] } newly shown. */
+  setUpgrades(levels) {
+    const shown = [], keys = [];
+    for (const p of this.props) {
+      const vis = p.test(levels);
+      if (vis && !p.obj.visible) { shown.push(p.obj); keys.push(p.key); }
+      p.obj.visible = vis;
+    }
+    return { shown, keys };
+  }
+
+  /** Houses that are built and showing (for smoke). */
+  visibleHouses() {
+    return this.houses.filter((h) => { for (let o = h; o; o = o.parent) if (!o.visible) return false; return true; });
+  }
+
   buildTrees() {
     const trunk = new THREE.MeshStandardMaterial({ color: 0x3d2f24, flatShading: true });
     const needles = new THREE.MeshStandardMaterial({ color: 0x2c3b2c, roughness: 0.9, flatShading: true });
@@ -541,9 +651,25 @@ export class DioramaBuilder {
       s.position.x += s.userData.speed * dt;
       if (s.position.x > 45) s.position.x = -45;
     }
-    // Window flicker (oil lamps)
+    // Oil lamps in the windows: more houses light up as boats come in tonight
+    let litN = 0;
     for (let i = 0; i < this.windowMats.length; i++) {
-      this.windowMats[i].emissiveIntensity = 2.1 + Math.sin(t * 3.1 + i * 1.7) * 0.15 + Math.sin(t * 7.3 + i) * 0.08;
+      const m = this.windowMats[i];
+      const target = m.userData.house.visible && litN++ < this.windowsLit ? 1 : 0;
+      m.userData.lit += (target - m.userData.lit) * Math.min(1, dt * 0.8);
+      const flick = 2.1 + Math.sin(t * 3.1 + i * 1.7) * 0.15 + Math.sin(t * 7.3 + i) * 0.08;
+      m.emissiveIntensity = 0.04 + flick * m.userData.lit;
+      m.color.setScalar(0.18 + 0.82 * m.userData.lit);
+    }
+    // Trees lean with the wind
+    const w = this.wind;
+    for (let i = 0; i < this.trees.length; i++) {
+      const tr = this.trees[i];
+      tr.rotation.z = (Math.sin(t * (0.7 + w * 0.6) + i * 0.37) * 0.025 + 0.01) * (0.4 + w * 1.6);
+    }
+    if (this.minHand) {
+      this.minHand.rotation.z = -t * 0.1;
+      this.hourHand.rotation.z = -t * 0.1 / 12 - 1.2;
     }
     this.pierLight.intensity = 6 + Math.sin(t * 5.3) * 0.5;
     if (this.bellFrame.visible) this.bell.rotation.z = Math.sin(t * 1.2) * 0.12;

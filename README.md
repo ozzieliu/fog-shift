@@ -13,6 +13,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 | Alpha 3 | (unnamed) | Beam in the air is the hitbox, boat lanes, both-side berths, calmer early game, waves |
 | Alpha 4 | Nantucket | Rare parcels on the pier, build names |
 | Alpha 5 | Valletta | Cove runs off screen (no pier), town on both banks with church, parcels in the square, outbound boats need the light, shorter and dimmer starting beam, route checks so boats stay off the rocks, more rocks and trees. Patches: 75% fewer rocks; offline earnings cut to about half of what an idle lamp earns (they were 1.4x to 6x too high) |
+| Alpha 6 | Kinsale | Weather nights (clear, drizzle, thick haar), buildings for each upgrade, chimney smoke and lit windows, townsfolk visits with new lines, Letters collection in the Logbook, Send Kit for parcels |
 
 ## Run it
 
@@ -47,7 +48,9 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 | `DioramaBuilder.js` | Terrain (mainland, peninsula on the left, cove on the right), sea, sky, fog, lighthouse, town |
 | `BeamSystem.js` | Lagging lamp, volumetric cones (the cone as drawn on screen is the hit zone), screen-space aiming, spotlights, reticle, clockwork sweep, hit tests |
 | `ShipManager.js` | Boat models, spread-out lanes, collision avoidance, routes, reveal/dissolve shader, docking, strange visitors |
-| `ParcelManager.js` | Rare parcels on the pier: placement, tap picking, opening |
+| `ParcelManager.js` | Rare parcels in the town square: placement, tap picking, opening, Kit's fetch timer |
+| `WeatherSystem.js` | Clear, drizzle and thick haar nights: gameplay multipliers, fog easing, rain |
+| `VisitorManager.js` | Townsfolk who walk down with a lantern to say their piece |
 | `ParticlePool.js` | Pooled wake/wisp particles and DOM popups |
 | `UIController.js` | HUD, drawer tabs, Logbook, notices, townsfolk card, offline card |
 | `main.js` | Renderer, camera framing, input, event wiring, story beats |

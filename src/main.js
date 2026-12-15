@@ -14,7 +14,9 @@ import { BeamSystem } from './BeamSystem.js';
 import { ShipManager } from './ShipManager.js';
 import { ParticlePool, PopupPool } from './ParticlePool.js';
 import { UIController } from './UIController.js';
-import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD } from './config.js';
+import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD, VISIT_LINES, LETTER_SET_LINES, TOWN_NAMES, WEATHER } from './config.js';
+import { WeatherSystem } from './WeatherSystem.js';
+import { VisitorManager } from './VisitorManager.js';
 import { ParcelManager } from './ParcelManager.js';
 import { landField } from './DioramaBuilder.js';
 
@@ -69,19 +71,34 @@ function layout() {
 }
 function applyFog() {
   const f = state.fogThickness();
-  scene.fog.near = camDist * (0.62 - f * 0.12);
-  scene.fog.far = camDist * (1.75 - f * 0.35);
-  for (const s of diorama.fogBanks) s.material.opacity = 0.14 + f * 0.22;
+  const m = weather ? weather.mix : { fogNear: 1, fogFar: 1, banks: 1 };
+  scene.fog.near = camDist * (0.62 - f * 0.12) * m.fogNear;
+  scene.fog.far = camDist * (1.75 - f * 0.35) * m.fogFar;
+  const bank = Math.min(0.62, (0.14 + f * 0.22) * m.banks);
+  for (const s of diorama.fogBanks) s.material.opacity = bank;
 }
+let weather = null; // created once the save is loaded
 window.addEventListener('resize', layout);
 
 // ---------------------------------------------------------------------------
 // Game events from the ships
 // ---------------------------------------------------------------------------
 const tmpV = new THREE.Vector3();
+const tmpSmoke = new THREE.Vector3();
 const above = (s, y = 1.4) => tmpV.set(s.pos.x, y * 1.5 * s.def.size, s.pos.z);
 const once = (flag) => { if (state.flags[flag]) return false; state.flags[flag] = true; return true; };
 const say = (key) => { if (once('line_' + key)) ui.say(LINES[key]); };
+/** Queue a townsfolk visit for a trigger. once=false lets a trigger repeat (weather). */
+function visit(key, repeat = false) {
+  const lines = (VISIT_LINES[key] || []).filter((l) => (l.phase || 1) <= state.phase);
+  if (!lines.length || !visitors) return;
+  if (!repeat && !once('visit_' + key)) return;
+  const n = (state.flags['visitn_' + key] = (state.flags['visitn_' + key] || 0) + 1);
+  const line = repeat ? lines[(n - 1) % lines.length] : lines[0];
+  visitors.request({ ...line, key });
+}
+let visitors = null;
+let lastChurchBell = -99;
 
 const events = {
   firstLit(s) {
@@ -104,9 +121,13 @@ const events = {
       audio.curio();
       return;
     }
-    const reward = Math.max(1, Math.round(s.def.reward * (1 + litShare)));
+    const reward = Math.max(1, Math.round(s.def.reward * (1 + litShare) * state.wx.reward));
     state.addCoins(reward);
     state.totals.boats++;
+    state.boatsTonight++;
+    diorama.windowsLit = 1 + Math.floor(state.boatsTonight / 3);
+    if ([10, 50, 100, 250, 500].includes(state.totals.boats)) visit('boats' + state.totals.boats);
+    if (state.levels.bell > 0 && elapsed - lastChurchBell > 6) { lastChurchBell = elapsed; audio.churchBell(); }
     if (litShare > 0.25) state.totals.litBoats++;
     state.markSeen(s.type);
     popups.show(above(s), `${UI.inSafe}. +${reward} coin`, 'coin');
@@ -121,8 +142,9 @@ const events = {
     }
   },
   departed(s, litShare) {
-    const reward = Math.max(1, Math.round(s.def.reward * 0.6 * (1 + litShare)));
+    const reward = Math.max(1, Math.round(s.def.reward * 0.6 * (1 + litShare) * state.wx.reward));
     state.addCoins(reward);
+    visit('firstOut');
     popups.show(above(s), `Clear of the point. +${reward} coin`, 'coin');
     audio.chime(litShare > 0.25);
     state.addLog(`${state.timeText()}. ${s.def.name} out past the point${litShare > 0.25 ? ', under the light' : ''}.`);
@@ -157,12 +179,13 @@ const ships = new ShipManager(scene, state, beam, particles, events);
 // Parcels: rare, tap to open. Extras only (coin bundle, a letter, something odd).
 // ---------------------------------------------------------------------------
 let parcels; // created after saves load (below)
-function openParcel(i) {
+function openParcel(i, byKit = false) {
   const pos = parcels.open(i).clone();
   pos.y += 0.6;
   audio.unlock();
   audio.chime(true);
   const t = state.timeText();
+  if (byKit) { popups.show(pos.clone().setY(pos.y + 0.8), 'Kit fetched it', 'note'); state.addLog(`${t}. Kit fetched a parcel up from the square.`); }
   const roll = Math.random();
   const letters = PARCEL_LETTERS.filter((l) => !state.flags['letter_' + l.id] && (l.phase || 1) <= state.phase);
   const o = PARCELS.odds;
@@ -178,7 +201,14 @@ function openParcel(i) {
     state.addCoins(c);
     popups.show(pos, `A letter. +${c} coin`, 'coin');
     ui.say({ who: l.who, text: l.text });
-    state.addLog(`${t}. Parcel in the square. A letter, from ${TOWN_NAMES[l.who]}.`);
+    state.addLog(`${t}. Parcel in the square. A letter, from ${TOWN_NAMES[l.who]}. Kept with the others.`);
+    visit('firstLetter');
+    // All four from one hand: they come down to the square in person
+    if (PARCEL_LETTERS.filter((x) => x.who === l.who).every((x) => state.flags['letter_' + x.id]) && once('letterset_' + l.who)) {
+      state.addCurios(1);
+      popups.show(pos.clone().setY(pos.y + 1.2), '+1 curiosity. A full set', 'curio');
+      visitors.request({ who: l.who, text: LETTER_SET_LINES[l.who], key: 'set_' + l.who });
+    }
   } else {
     const c = Math.max(12, Math.round(state.avgReward() * (6 + Math.random() * 5)));
     state.addCoins(c);
@@ -187,7 +217,6 @@ function openParcel(i) {
   }
   saves.save();
 }
-const TOWN_NAMES = { maud: 'Mrs. Pardy', ezra: 'Ezra Flett', kit: 'the Budden child', hollis: 'Mr. Gosse' };
 
 // ---------------------------------------------------------------------------
 // Upgrades
@@ -195,11 +224,17 @@ const TOWN_NAMES = { maud: 'Mrs. Pardy', ezra: 'Ezra Flett', kit: 'the Budden ch
 const UPGRADE_LOG = {
   gear: 'Greased the turning gear', wick: 'Trimmed the wick', clock: 'Fitted the clockwork',
   harbour: 'Raised a berth at the stage', lens: 'Ground the lens', bell: 'Hung the fog bell higher', glass: 'Fitted the long glass',
+  kit: 'Paid Kit a little more to be quick',
 };
 const popping = [];
 function syncTown(animate) {
   const shown = diorama.setTownLevel(state.levels.harbour);
-  if (animate) for (const o of shown) { o.scale.setScalar(0.01); popping.push({ o, t: 0, s: o.userData.baseScale ?? 1 }); }
+  const props = diorama.setUpgrades(state.levels);
+  shown.push(...props.shown);
+  if (animate) {
+    for (const o of shown) { o.scale.setScalar(0.01); popping.push({ o, t: 0, s: o.userData.baseScale ?? 1 }); }
+    for (const key of props.keys) visit('b_' + key);
+  }
   diorama.bellFrame.visible = state.levels.bell > 0;
 }
 
@@ -213,11 +248,15 @@ const ui = new UIController(state, {
     if (id === 'clock' && l > 1) text = 'Wound the clockwork tighter';
     if (id === 'bell' && l === 1) text = 'Hung a fog bell by the tower';
     if (id === 'lens') text = l === 1 ? 'Ground the lens to sea-glass. Two beams now' : 'Ground the lens again. Heather, three beams';
+    if (id === 'kit' && l === 1) text = 'Hired Kit Budden to fetch parcels from the square';
     state.addLog(LOG.upgrade(state.timeText(), text));
     if (id === 'wick' && l === 1) say('wick');
     if (id === 'clock' && l === 1) { say('clockwork'); ui.notice('The clockwork takes the lamp when you leave it be.', 5); }
     if (id === 'lens' && l === 1) say('lens');
     if (id === 'harbour' && l === 1) say('harbour');
+    if (id === 'harbour' && l === 4) visit('b_customs');
+    if (id === 'kit' && l === 1) visit('kitHired');
+    if (id === 'bell' && l === 1) visit('b_bell');
     if (id === 'bell') audio.fogBell();
     beam.syncLens();
     syncTown(true);
@@ -264,6 +303,7 @@ function aimFromEvent(e) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   // A tap on a parcel opens it instead of turning the lamp
+  if (started && visitors.pick(e.clientX, e.clientY, canvas.getBoundingClientRect())) { visitors.hear(); return; }
   const pi = started ? parcels.pick(e.clientX, e.clientY, canvas.getBoundingClientRect()) : -1;
   if (pi >= 0) { if (e.pointerType !== 'mouse') usedTouch = true; openParcel(pi); return; }
   pointerDown = true;
@@ -288,6 +328,27 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.getElementById('build-name').textContent = `${BUILD.name} (${BUILD.stage} ${BUILD.number})`;
 const savedAt = saves.load();
 parcels = new ParcelManager(scene, state, camera);
+weather = new WeatherSystem(scene, state, (kind) => {
+  const def = WEATHER.kinds[kind];
+  state.addLog(`${state.timeText()}. ${WEATHER_LOG[kind]}`);
+  ui.setWeather(kind, true);
+  ui.notice(def.notice, 6);
+  visit('wx_' + kind, true);
+  beam.syncLens();
+  saves.save();
+});
+ui.setWeather(state.weather.kind);
+visitors = new VisitorManager(scene, state, camera, document.getElementById('visits'), (line, heard) => {
+  const name = TOWN_NAMES[line.who];
+  const text = `\u201C${line.text.replace(/'/g, '\u2019')}\u201D`;
+  if (heard) {
+    ui.say(line);
+    state.addLog(`${state.timeText()}. ${name} came down to the water. ${text}`);
+  } else {
+    state.addLog(`${state.timeText()}. ${name} came down to the water, waited, went home. Left word: ${text}`);
+  }
+});
+const WEATHER_LOG = { clear: 'Fog thinning. A star or two to the east.', drizzle: 'Rain come on, light, from the southwest.', haar: 'Haar come in thick off the water. Lamp barely past the rocks.' };
 try { if (localStorage.getItem('fogshift.muted') === '1') { audio.muted = true; ui.setMuted(true); } } catch (e) { /* ignore */ }
 syncTown(false);
 beam.syncLens();
@@ -330,6 +391,8 @@ window.addEventListener('pagehide', () => saves.save());
 // ---------------------------------------------------------------------------
 let lastT = performance.now();
 let bellT = 20;
+let hornT = 12;
+let smokeT = 0, audioT = 0, lastReach = 0;
 function frame() {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -342,7 +405,29 @@ function frame() {
 
 function step(dt) {
   const t = elapsed;
+  weather.update(dt, started);
+  diorama.wind = weather.mix.wind;
   diorama.update(dt, t);
+  applyFog();
+  if (Math.abs(state.wx.reach - lastReach) > 0.004) { lastReach = state.wx.reach; beam.syncLens(); }
+  audioT -= dt;
+  if (audioT <= 0) { audioT = 0.5; audio.setRain(weather.mix.rain); }
+  // Chimney smoke drifting downwind, and steam from the gear house
+  smokeT -= dt;
+  if (smokeT <= 0) {
+    smokeT = 0.18;
+    const hs = diorama.visibleHouses();
+    if (hs.length) {
+      const h = hs[Math.floor(Math.random() * hs.length)];
+      const p = h.localToWorld(tmpSmoke.copy(h.userData.chimney));
+      const w = weather.mix.wind;
+      particles.emit(p.x, p.y, p.z, 0.25 + w * 0.5, 0.32, -0.05, 4.5, 0.35, 0.09, 0.62, 0.62, 0.66, 0.35);
+    }
+    if (state.levels.gear > 0 && Math.random() < 0.5) {
+      const v = diorama.steamAt;
+      particles.emit(v.x, v.y, v.z, 0.2, 0.6, 0, 2.2, 0.25, 0.12, 0.75, 0.75, 0.78, 0.4);
+    }
+  }
   // Whitecaps flecking the open water
   if (Math.random() < dt * 9) {
     const x = -22 + Math.random() * 44, z = -34 + Math.random() * 36;
@@ -360,10 +445,16 @@ function step(dt) {
       hintTimer = 24;
     }
     if (t > 28) say('opening');
+    if (visitors.active && once('firstVisitor')) ui.notice(`Notice. ${TOWN_NAMES[visitors.active.line.who].replace('the Budden child', 'Kit Budden')} has come down with a lantern. ${usedTouch ? 'Tap' : 'Click'} them to hear what they came to say.`, 7);
+    // Kit fetches parcels that sit too long
+    if (state.levels.kit > 0) { const pi = parcels.overdue(state.kitWait()); if (pi >= 0) openParcel(pi, true); }
+    // Haar: a far-off horn now and then
+    if (weather.kind === 'haar') { hornT -= dt; if (hornT <= 0) { hornT = 35 + Math.random() * 30; audio.distantHorn(); } }
     if (state.levels.bell > 0) { bellT -= dt; if (bellT <= 0) { bellT = 26 + Math.random() * 14; audio.fogBell(); } }
   }
   beam.update(dt, t, ships.targets, started ? audio : null);
   parcels.update(dt, t);
+  visitors.update(dt, t, started);
   particles.update(dt, camera, scene.fog);
   popups.update(dt, camera, window.innerWidth, window.innerHeight);
   ui.update(dt, beam.angle);
@@ -390,6 +481,7 @@ window.fogShift = {
   buy(id) { ui.h.buy(id); },
   landField,
   get parcels() { return parcels; }, openParcel,
+  get weather() { return weather; }, get visitors() { return visitors; }, diorama, ui,
   step(seconds, fps = 30) { for (let i = 0; i < seconds * fps; i++) { elapsed += 1 / fps; step(1 / fps); } renderer.render(scene, camera); },
   start() { document.getElementById('start').click(); },
   reset() { saves.wipe(); location.reload(); },

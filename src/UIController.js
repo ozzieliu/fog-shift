@@ -5,7 +5,7 @@
  * All dynamic text is set with textContent; markup is only built from our own
  * static config.
  */
-import { UPGRADES, VESSELS, LENS_TIERS, TOWNSFOLK, UI, BUILD } from './config.js';
+import { UPGRADES, VESSELS, LENS_TIERS, TOWNSFOLK, UI, BUILD, PARCEL_LETTERS, WEATHER } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(Math.floor(n)));
@@ -90,11 +90,37 @@ export class UIController {
       if (n) html += `<div class="reg"><div class="n">${v.name}<span>${v.kind === 'ordinary' ? `${n} in` : `${n} seen`}</span></div><p>${v.entry}</p></div>`;
       else html += `<div class="reg unknown"><div class="n">Not yet entered<span>${v.kind === 'ordinary' ? '' : 'in thick fog'}</span></div><p>${v.kind === 'ordinary' ? 'Expected.' : 'Not expected.'}</p></div>`;
     }
+    html += this.lettersHTML();
     html += '<h3>Keeper\'s log</h3>';
     if (!s.log.length) html += '<p class="sub">Nothing written yet.</p>';
     for (const e of s.log.slice(0, 40)) html += `<div class="log">${escapeHTML(e.text)}</div>`;
     html += `<p class="sub" style="margin-top:14px;text-align:center">The Fog Shift, build ${BUILD.name} (${BUILD.stage} ${BUILD.number})</p>`;
     return html;
+  }
+
+  lettersHTML() {
+    const s = this.s;
+    const got = (l) => !!s.flags['letter_' + l.id];
+    if (!PARCEL_LETTERS.some(got)) return '';
+    const pool = PARCEL_LETTERS.filter((l) => (l.phase || 1) <= s.phase || got(l));
+    const n = pool.filter(got).length;
+    let html = `<h3>Letters</h3><p class="sub">${n} of ${pool.length} kept. Four from one hand brings them to the square.</p>`;
+    for (const who of ['maud', 'ezra', 'kit', 'hollis']) {
+      const mine = pool.filter((l) => l.who === who);
+      if (!mine.length) continue;
+      html += `<div class="letters-who">${TOWNSFOLK[who].name}<span>${mine.filter(got).length} of ${mine.length}</span></div>`;
+      for (const l of mine) {
+        html += got(l) ? `<div class="letter">${escapeHTML('\u201C' + l.text.replace(/'/g, '\u2019') + '\u201D')}</div>` : '<div class="letter missing">Not yet come.</div>';
+      }
+    }
+    return html;
+  }
+
+  setWeather(kind, pulse = false) {
+    const pill = $('wx-pill');
+    pill.dataset.kind = kind;
+    $('wx-name').textContent = WEATHER.kinds[kind].name;
+    if (pulse) { pill.classList.remove('changed'); void pill.offsetWidth; pill.classList.add('changed'); }
   }
 
   // ----- per-frame ------------------------------------------------------------

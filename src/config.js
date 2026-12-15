@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Valletta', number: 5, stage: 'alpha' };
+export const BUILD = { name: 'Kinsale', number: 6, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -115,6 +115,7 @@ export const HARBOUR = {
 
 export const OFFLINE = {
   capHours: 8,
+  weatherFactor: 0.96,      // average of the three weathers
   efficiency: 0.33,         // share of unlit throughput earned while away
   clockFactor: 1.7,         // clockwork roughly doubles idle income in play
   clockPerLevel: 0.1,
@@ -124,6 +125,8 @@ export const OFFLINE = {
 // Upgrades. cost(level) returns { coins, curios } for the NEXT level.
 // ---------------------------------------------------------------------------
 const grow = (base, mult, lvl) => Math.round(base * Math.pow(mult, lvl));
+/** Seconds a parcel waits before Kit fetches it, by Kit level (level 0 shows the first hire). */
+export const KIT_WAIT = [25, 20, 15, 10, 10];
 
 export const UPGRADES = [
   {
@@ -157,6 +160,12 @@ export const UPGRADES = [
       ? 'Room for more boats in the harbour. Enough houses now to call it a town.'
       : 'Room for more boats in the harbour. The town grows along the banks.'),
     cost: (l) => ({ coins: grow(60, 2.05, l), curios: 0 }),
+  },
+  {
+    id: 'kit', tab: 'light', max: 4,
+    title: (l) => (l === 0 ? 'Send Kit for the parcels' : 'Pay Kit to be quicker'),
+    desc: (l) => `Kit fetches any crate left in the square for ${KIT_WAIT[Math.min(l, KIT_WAIT.length - 1)]} seconds. Letters still come to you.`,
+    cost: (l) => ({ coins: grow(90, 2.0, l), curios: 0 }),
   },
   {
     id: 'lens', tab: 'lens', max: 2,
@@ -237,14 +246,107 @@ export const PARCELS = {
 };
 
 // Letters that come in parcels (new copy, written to the voice bible).
+// Four from each sender make a set. Mr. Gosse writes only once the town is a town.
 export const PARCEL_LETTERS = [
   { id: 'maud1', who: 'maud', text: 'Two tins of oil, paid for. Send the tins back. I count them.' },
-  { id: 'kit1', who: 'kit', text: 'Ezra says you can see the whole sea from up there. Can you see our house? I\'ll wave at six. Wave back if you can.' },
-  { id: 'ezra1', who: 'ezra', text: 'Found this in the trap and it isn\'t mine, and it isn\'t anybody\'s I know of, and I\'ll not have it in the house. It\'s yours now. Mind it.' },
   { id: 'maud2', who: 'maud', text: 'Your tally for the month. You are owed forty cents. I have made it thirty, for the carrying.' },
+  { id: 'maud3', who: 'maud', text: 'Candles, six. One is broken. It was broken when it came to me, so it was broken when it came to you.' },
+  { id: 'maud4', who: 'maud', text: 'I have put your name in the book under keeper. Before that it said lamp. I thought you should know you were promoted.' },
+  { id: 'ezra1', who: 'ezra', text: 'Found this in the trap and it isn\'t mine, and it isn\'t anybody\'s I know of, and I\'ll not have it in the house. It\'s yours now. Mind it.' },
+  { id: 'ezra2', who: 'ezra', text: 'A bit of salt fish, and it\'s the good end, and don\'t let Maud tell you there is no good end, because she sells both and she knows. Eat it hot.' },
+  { id: 'ezra3', who: 'ezra', text: 'My father kept a light on the Pentland Firth for eleven years, and he said the lamp was the easy part, and the hard part was being the only one awake. Thought you\'d want to know somebody was.' },
+  { id: 'ezra4', who: 'ezra', text: 'There\'s a knot in this string my grandmother tied, and nobody\'s untied it since, and I\'d sooner you didn\'t either. Hang it by the lamp. It does no harm.' },
+  { id: 'kit1', who: 'kit', text: 'Ezra says you can see the whole sea from up there. Can you see our house? I\'ll wave at six. Wave back if you can.' },
   { id: 'kit2', who: 'kit', text: 'I found a crab with one claw. I named it Haar. Ma says it can\'t live in the house. Can it live at the light?' },
+  { id: 'kit3', who: 'kit', text: 'Did you wave? I waved. I think you waved. Ma says it was the lamp going round. Was it?' },
+  { id: 'kit4', who: 'kit', text: 'Haar the crab is doing well. Is it true crabs can live a hundred years? Will you still be the keeper then? Who will?' },
   { id: 'hollis1', who: 'hollis', phase: 2, text: 'Enclosed, one parcel, contents undeclared. I have declared them on your behalf as sundries. Kindly do not open it near the customs house.' },
+  { id: 'hollis2', who: 'hollis', phase: 2, text: 'The Department asks that the light be kept burning between sunset and sunrise. I have assured them it is. I have not mentioned the other hours, as they did not ask.' },
+  { id: 'hollis3', who: 'hollis', phase: 2, text: 'A letter for you came to the customs house by mistake. I have not read it. It says the fog will lift on Thursday. I would not rely on it.' },
+  { id: 'hollis4', who: 'hollis', phase: 2, text: 'Enclosed, a copy of the harbour regulations. Section four concerns vessels without names. It is blank. I left it so.' },
 ];
+
+// When a sender's four letters are all in, they come by in person.
+export const LETTER_SET_LINES = {
+  maud: 'That\'s four letters from me, and four times you never wrote back. I\'ve stopped counting. I have not stopped counting.',
+  ezra: 'Letters are the only thing that comes in off the sea wanting nothing from you, mostly, and I\'d not trust the ones that do want something, and I\'d read them anyway.',
+  kit: 'You got all my letters? All four? Ma said they\'d blow away. Can I write you a fifth one?',
+  hollis: 'Four letters, all delivered, none returned. The postal service of Haar Harbour stands at a perfect record. I shall try not to spoil it.',
+};
+
+// ---------------------------------------------------------------------------
+// Weather. Each night rolls one; it turns every 6 to 10 minutes of play.
+// reach / unlit / reward / strange multiply gameplay; fog, rain, banks, wind drive the look.
+// ---------------------------------------------------------------------------
+export const WEATHER = {
+  kinds: {
+    clear:   { name: 'Clear',      reach: 1.2, unlit: 1.0,  reward: 1.0,  strange: 0.5, fogNear: 1.18, fogFar: 1.22, rain: 0, banks: 0.55, wind: 0.4,
+      notice: 'Clear. The lamp carries further tonight.' },
+    drizzle: { name: 'Drizzle',    reach: 0.9, unlit: 0.85, reward: 1.15, strange: 1.0, fogNear: 1.0,  fogFar: 1.0,  rain: 1, banks: 1.0,  wind: 0.7,
+      notice: 'Drizzle. Boats make slower way. They pay a little more for the trouble.' },
+    haar:    { name: 'Thick haar', reach: 0.7, unlit: 0.7,  reward: 1.3,  strange: 2.0, fogNear: 0.84, fogFar: 0.86, rain: 0, banks: 1.5,  wind: 1.0,
+      notice: 'Thick haar. The lamp reaches short and boats crawl. They pay well, and stranger things are about.' },
+  },
+  first: 'clear',
+  firstChange: 240,      // seconds of play before the first change
+  minSecs: 360,
+  maxSecs: 600,
+};
+
+// ---------------------------------------------------------------------------
+// Townsfolk visits: someone walks down to the square with a lantern. Tap them
+// to hear it. Ignored, they go home and the line goes in the Logbook.
+// Each trigger lists lines in order of preference; a line with phase 2 is
+// skipped until the town has grown.
+// ---------------------------------------------------------------------------
+export const VISITS = {
+  gapSecs: 180,          // at most one visit this often
+  waitSecs: 40,          // how long they wait at the square
+  queueMax: 3,
+};
+export const VISIT_LINES = {
+  wx_clear: [
+    { who: 'maud', text: 'Clear tonight. Fourteen boats by my count, which is the only count.' },
+    { who: 'kit', text: 'You can see the stars. Can you see them from up there better? Are they closer?' },
+  ],
+  wx_drizzle: [
+    { who: 'kit', text: 'Does rain put the lamp out? It doesn\'t, does it? Ezra said to ask you, so I\'m asking.' },
+    { who: 'maud', text: 'Rain. Boats come in slower and wetter, and charge me for both.' },
+  ],
+  wx_haar: [
+    { who: 'ezra', text: 'Haar\'s coming up the bay like an old dog to the stove, and it\'ll lie down there, and it\'ll not be shifted before morning. Light the lamp.' },
+    { who: 'hollis', phase: 2, text: 'Visibility is recorded as nil. I have entered it as nil. Something was entered beside it in another hand. I have left it.' },
+  ],
+  boats10: [{ who: 'kit', text: 'Ten boats. Is that a lot? Ezra says it\'s a start. A start of what?' }],
+  boats50: [{ who: 'ezra', text: 'Fifty boats in, and not one of them on the rocks, and my father would have said that was luck, and then he\'d have looked up the hill at the light and said nothing. That\'s praise, from him.' }],
+  boats100: [{ who: 'maud', text: 'A hundred boats since the light was lit. Ninety-one paid. I have the names of the other nine.' }],
+  boats250: [
+    { who: 'hollis', phase: 2, text: 'Two hundred and fifty vessels entered. The ledger has required a second volume. I have written to St. John\'s for a third, in good time.' },
+    { who: 'maud', text: 'Two hundred and fifty. I\'ve run out of slate. I\'m on the door now.' },
+  ],
+  boats500: [{ who: 'ezra', text: 'Five hundred boats, and I\'ve stood on the stage for most of them, and I\'ve stopped looking out at the fog and started looking up at the light, and I don\'t know when that changed. So.' }],
+  firstOut: [
+    { who: 'hollis', phase: 2, text: 'A vessel has cleared for sea without informing this office. I shall record her as departed, and she may record me as disappointed.' },
+    { who: 'kit', text: 'That one went out again. Where do they go? Do they come back? Do you light them all the way?' },
+  ],
+  firstLetter: [{ who: 'kit', text: 'Did you get a letter? Who from? I won\'t tell. I\'ll only tell Ma.' }],
+  kitHired: [{ who: 'kit', text: 'I\'ll fetch the crates. I won\'t open them. Can I shake them, though? Only a bit?' }],
+  b_chandlery: [
+    { who: 'hollis', phase: 2, text: 'A chandlery has opened on the east bank. I asked the proprietor for his licence. He asked me what a licence was. We are both learning.' },
+    { who: 'maud', text: 'A chandlery, on my side of the water. Rope and tar. He doesn\'t sell flour. I\'ve checked.' },
+  ],
+  b_oilshed: [{ who: 'maud', text: 'An oil shed by the warehouse. Your oil, my shed, his barrels. I\'ve written down whose is what.' }],
+  b_lookout: [{ who: 'kit', text: 'There\'s a lookout on the church now. Can I go up? Ma says only on Sundays. Is it Sunday?' }],
+  b_clockface: [{ who: 'ezra', text: 'A clock on the tower, and it keeps the same time as the church, near enough, and when they disagree I go by the tide. The tide\'s never once been late.' }],
+  b_netloft: [{ who: 'ezra', text: 'There\'s a net loft now, and a man can mend under a roof, and I\'ll not say I miss the rain on my neck. I do, a bit.' }],
+  b_cooperage: [{ who: 'maud', text: 'A cooper. Barrels, at last. Everything that comes in can go out again in something.' }],
+  b_school: [{ who: 'kit', text: 'There\'s a school. I have to go to it. Is there a school at the light? There isn\'t, is there?' }],
+  b_customs: [{ who: 'hollis', text: 'The customs house is open. I am in it. That is, at present, the whole of the service.' }],
+  b_bell: [{ who: 'ezra', text: 'Church bell rang when the last boat came in, and the minister says it wasn\'t him, and I believe him, and I\'d still like to know who.' }],
+};
+
+// Logbook names for townsfolk (the keeper writes them formally)
+export const TOWN_NAMES = { maud: 'Mrs. Pardy', ezra: 'Ezra Flett', kit: 'the Budden child', hollis: 'Mr. Gosse' };
 
 // The keeper's log for odd things found in parcels.
 export const PARCEL_ODD = [
