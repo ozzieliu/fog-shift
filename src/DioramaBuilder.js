@@ -34,8 +34,7 @@ export function inletCentreX(z) { return MIRROR * inletX(z); }
 
 // Rock islets off the coast (raw frame): [x, z, radius]. Part of the land field,
 // so boat routing steers round them like any other shore.
-const ISLETS = [[-8.8, -13.5, 1.3], [-10.6, -11.0, 0.9], [13, -9, 1.1], [-14.5, -3.5, 1.0], [9.5, -20, 1.0],
-  [-2.5, -24, 0.8], [16, -16, 1.2], [-17, -22, 1.1], [11.5, 0.5, 0.9]];
+const ISLETS = [[-8.8, -13.5, 1.3], [16, -16, 1.2]];
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -227,9 +226,9 @@ export class DioramaBuilder {
     this.scene.add(land);
     this.land = land;
 
-    // A few sea stacks off the point, for depth in the fog
+    // One sea stack off the point, for depth in the fog
     const stackMat = new THREE.MeshStandardMaterial({ color: 0x4e4d4c, roughness: 0.95, flatShading: true });
-    [[8.8, -13.5, 0.8, 2.6], [-13, -9, 0.6, 2.0], [16, -16, 0.7, 1.8]].forEach(([x, z, r, h]) => {
+    [[16, -16, 0.7, 1.8]].forEach(([x, z, r, h]) => {
       const g = new THREE.DodecahedronGeometry(1, 0);
       const m = new THREE.Mesh(g, stackMat);
       m.scale.set(r, h, r * 0.9); m.position.set(MIRROR * x, h * 0.15, z); m.rotation.y = x;

@@ -12,7 +12,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 | Alpha 2 | (unnamed) | Mirrored the land, first collision fix |
 | Alpha 3 | (unnamed) | Beam in the air is the hitbox, boat lanes, both-side berths, calmer early game, waves |
 | Alpha 4 | Nantucket | Rare parcels on the pier, build names |
-| Alpha 5 | Valletta | Cove runs off screen (no pier), town on both banks with church, parcels in the square, outbound boats need the light, shorter and dimmer starting beam, route checks so boats stay off the rocks, more rocks and trees. Patch: offline earnings cut to about half of what an idle lamp earns (they were 1.4x to 6x too high) |
+| Alpha 5 | Valletta | Cove runs off screen (no pier), town on both banks with church, parcels in the square, outbound boats need the light, shorter and dimmer starting beam, route checks so boats stay off the rocks, more rocks and trees. Patches: 75% fewer rocks; offline earnings cut to about half of what an idle lamp earns (they were 1.4x to 6x too high) |
 
 ## Run it
 
