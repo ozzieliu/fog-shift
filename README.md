@@ -16,6 +16,7 @@ Each build is named after a famous harbour, in no set order. The name shows on t
 | Alpha 6 | Kinsale | Weather nights (clear, drizzle, thick haar), buildings for each upgrade, chimney smoke and lit windows, townsfolk visits with new lines, Letters collection in the Logbook |
 | Alpha 7 | Hobart | Boats come in along the coast from both sides and give way (both alter to starboard head-on) instead of dancing; V-shaped wakes that linger; Kit no longer fetches parcels; clockwork renamed the revolving machine and slowed; lighter fog banks; fog meter by the weather; speech bubbles from the speaker's building; ship's bell on arrival and rope-and-knot on departure; graphics pass (ground mist, smooth terrain, wet rock in rain, beam pool of light); boat detail (trim, thwarts, filling sails, rowing, lanterns); phone layout and auto quality; boats out of the lamp's reach sail faster and boats in safe free their place |
 | Alpha 8 | Portsmouth | Boats no longer spin while giving way; back to the Clockwork, now wound by hand: it runs for a set time per winding and caps idle and offline income |
+| Alpha 9 | Lunenburg | Beam starts short (to the near rocks, 12.5) and each Long Glass adds a gentler 2.5; clear weather adds 10% instead of 20% |
 
 ## Run it
 

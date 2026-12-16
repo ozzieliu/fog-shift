@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Portsmouth', number: 8, stage: 'alpha' };
+export const BUILD = { name: 'Lunenburg', number: 9, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -32,8 +32,8 @@ export const BEAM = {
   baseTurnSpeed: 0.55,     // rad/s max angular speed at level 0 (deliberately slow)
   turnAccel: 1.6,          // rad/s^2, so the lamp "winds up" and lags the cursor
   turnSpeedPerLevel: 0.22, // added per Turning Gear level
-  baseReach: 17,           // how far the beam carries at first (short and dim)
-  reachPerLevel: 4,        // Long Glass
+  baseReach: 12.5,         // at first the beam just reaches the near rocks (short and dim)
+  reachPerLevel: 2.5,      // Long Glass, a gentle step each
   baseHalfWidth: 0.13,     // radians, hit cone half-angle
   halfWidthPerLevel: 0.012,// Trim the Wick also widens a little
   litSpeedMult: 4.2,       // lit boats move this many times faster
@@ -279,11 +279,11 @@ export const LETTER_SET_LINES = {
 // ---------------------------------------------------------------------------
 export const WEATHER = {
   kinds: {
-    clear:   { name: 'Clear',      reach: 1.2, unlit: 1.0,  reward: 1.0,  strange: 0.5, fogNear: 1.18, fogFar: 1.22, rain: 0, banks: 0.55, wind: 0.4,
+    clear:   { name: 'Clear',      reach: 1.1, unlit: 1.0,  reward: 1.0,  strange: 0.5, fogNear: 1.18, fogFar: 1.22, rain: 0, banks: 0.55, wind: 0.4,
       notice: 'Clear. The lamp carries further tonight.' },
     drizzle: { name: 'Drizzle',    reach: 0.9, unlit: 0.85, reward: 1.15, strange: 1.0, fogNear: 1.0,  fogFar: 1.0,  rain: 1, banks: 1.0,  wind: 0.7,
       notice: 'Drizzle. Boats make slower way. They pay a little more for the trouble.' },
-    haar:    { name: 'Thick haar', reach: 0.7, unlit: 0.7,  reward: 1.3,  strange: 2.0, fogNear: 0.84, fogFar: 0.86, rain: 0, banks: 1.5,  wind: 1.0,
+    haar:    { name: 'Thick haar', reach: 0.75, unlit: 0.7,  reward: 1.3,  strange: 2.0, fogNear: 0.84, fogFar: 0.86, rain: 0, banks: 1.5,  wind: 1.0,
       notice: 'Thick haar. The lamp reaches short and boats crawl. They pay well, and stranger things are about.' },
   },
   first: 'clear',
