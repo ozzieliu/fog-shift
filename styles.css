@@ -144,10 +144,6 @@ body.drawer-open #drawer { max-height: 40vh; opacity: 1; }
 .up button.buy .coin-ico, .up button.buy .curio-ico { width: 11px; height: 11px; box-shadow: none; }
 .up.maxed button.buy { background: transparent; color: var(--muted); border: 1px dashed rgba(201, 164, 92, 0.3); box-shadow: none; }
 
-.reg { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(201, 164, 92, 0.15); }
-.reg .n { font: 400 16px var(--head); color: #f1ead9; display: flex; justify-content: space-between; gap: 8px; }
-.reg .n span { font: 600 13px var(--body); color: var(--muted); }
-.reg p { margin: 4px 0 0; font-size: 14px; color: #c9c2b2; font-family: var(--head); }
 
 /* ---------- offline card ---------- */
 #offline { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(10, 12, 18, 0.55); }
@@ -200,7 +196,6 @@ body.drawer-open #drawer { max-height: 40vh; opacity: 1; }
 .letters-who { font: 400 16px var(--head); color: #f1ead9; display: flex; justify-content: space-between; margin: 6px 2px 2px; }
 .letters-who span { font: 600 13px var(--body); color: var(--muted); }
 .letter { padding: 8px 12px; border-radius: 10px; background: rgba(255, 244, 220, 0.06); border-left: 3px solid rgba(201, 164, 92, 0.5); font: italic 400 15px/1.4 var(--head); color: #e4dccb; }
-.letter.missing { color: #77736b; border-left-color: rgba(120, 120, 120, 0.3); background: rgba(255, 255, 255, 0.02); }
 @media (max-width: 480px) {
   /* keep coins, curiosities and the weather on one row on phones */
   .pill.eerie small { display: none; }
@@ -263,3 +258,20 @@ body:not(.eerie-on) #talk { top: 0; }
 .ledger td.rem .said { text-decoration: underline dotted rgba(45, 59, 92, 0.5); text-underline-offset: 3px; cursor: pointer; }
 .ledger .dim, .ledger td.dim { color: #b9ab92; }
 .lg-foot { margin-top: 8px; font: italic 11px 'IM Fell English', serif; color: #7a6c57; }
+
+.ledger th.craft { cursor: pointer; }
+.ledger th.craft.open { background: rgba(140, 59, 51, 0.12); }
+.ledger th.craft.open svg { fill: #8c3b33; }
+.lg-odd { margin-top: 6px; font: italic 14px 'IM Fell English', serif; color: #6b5d4a; }
+.lg-odd span { color: #7a2d24; cursor: pointer; text-decoration: underline dotted rgba(122, 45, 36, 0.5); text-underline-offset: 3px; }
+.lg-entry { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border: 1px solid rgba(140, 59, 51, 0.45); border-radius: 4px; background: rgba(255, 252, 240, 0.5); }
+.lg-entry svg { flex: none; width: 52px; height: 32px; fill: #24324d; margin-top: 2px; }
+.lg-entry b { font: 400 16px 'IM Fell English SC', serif; color: #2a2118; }
+.lg-entry span { margin-left: 8px; font: italic 13px 'IM Fell English', serif; color: #6b5d4a; }
+.lg-entry p { margin: 3px 0 0; font: italic 15px/1.3 'IM Fell English', serif; color: #24324d; }
+.tf { display: grid; gap: 6px; margin-bottom: 6px; }
+.tf-who { font: 400 16px var(--head); color: #f1ead9; display: flex; align-items: baseline; gap: 8px; margin: 6px 2px 0; }
+.tf-who span { font: italic 400 14px var(--head); color: var(--muted); }
+.tf-who em { margin-left: auto; font: 600 13px var(--body); font-style: normal; color: var(--muted); }
+.letter i { display: block; margin-top: 3px; font: 600 11px var(--body); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(201, 164, 92, 0.8); }
+.said-line { padding: 6px 12px; font: italic 400 15px/1.4 var(--head); color: #d6cfbf; border-left: 3px solid rgba(255, 255, 255, 0.08); }

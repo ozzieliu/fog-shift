@@ -21,6 +21,7 @@ export class GameState {
     this.seen = {};          // vessel id -> count guided / sighted
     this.journal = [];       // Journal of Vessels: one row per watch
     this.flags = {};         // one-off story/tutorial flags
+    this.heard = {};         // townsfolk lines heard, by speaker (for the Logbook)
     this.clockLeft = 0;      // seconds the clockwork will run before it needs winding
     this.clockMinutes = 18 * 60 + 40; // the watch starts at 6.40 p.m.
     this.parcels = 0;        // unopened parcels in the square
@@ -148,6 +149,15 @@ export class GameState {
   /** Weather turned during the watch. */
   noteWeather(name) { const w = this.watch; if (w.wx[w.wx.length - 1] !== name && w.wx.length < 3) { w.wx.push(name); this.emit('log'); } }
 
+  /** Keep what a townsperson said, so it can be read again in the Logbook. */
+  hear(who, text) {
+    if (!who || !text) return;
+    const list = (this.heard[who] ||= []);
+    if (list.includes(text)) return;
+    list.push(text);
+    if (list.length > 60) list.shift();
+    this.emit('log');
+  }
   markSeen(id) {
     const first = !this.seen[id];
     this.seen[id] = (this.seen[id] || 0) + 1;
@@ -159,7 +169,7 @@ export class GameState {
   toJSON() {
     return {
       v: 1, coins: this.coins, curios: this.curios, levels: this.levels, totals: this.totals,
-      seen: this.seen, journal: this.journal, flags: this.flags, clockLeft: this.clockLeft,
+      seen: this.seen, journal: this.journal, flags: this.flags, heard: this.heard, clockLeft: this.clockLeft,
       clockMinutes: this.clockMinutes, parcels: this.parcels, weather: this.weather,
     };
   }
@@ -172,6 +182,7 @@ export class GameState {
     this.seen = d.seen || {};
     this.journal = Array.isArray(d.journal) ? d.journal : [];
     this.flags = d.flags || {};
+    this.heard = d.heard && typeof d.heard === 'object' ? d.heard : {};
     // Older saves had no winding: give them a fresh wind so nothing stops on load
     this.clockLeft = d.clockLeft ?? (this.levels.clock > 0 ? this.clockRun() : 0);
     this.clockMinutes = d.clockMinutes ?? this.clockMinutes;

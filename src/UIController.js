@@ -45,6 +45,8 @@ export class UIController {
     $('panel').addEventListener('click', (e) => {
       const btn = e.target.closest('button.buy');
       if (btn && !btn.disabled) this.h.buy(btn.dataset.id);
+      const craft = e.target.closest('[data-craft]');
+      if (craft) { this.lgOpen = this.lgOpen === craft.dataset.craft ? null : craft.dataset.craft; this.dirty = true; return; }
       const said = e.target.closest('[data-say]');
       if (said) {
         const [r, i] = said.dataset.say.split(':').map(Number);
@@ -113,7 +115,7 @@ export class UIController {
     else {
       const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       const dateOf = (day) => new Date(1893, 10, day);
-      const head = '<tr><th>Day</th>' + cols.map(([id, v]) => `<th class="craft">${CRAFT_SVG[id] || ''}${v.plural || v.name}</th>`).join('')
+      const head = '<tr><th>Day</th>' + cols.map(([id, v]) => `<th class="craft${this.lgOpen === id ? ' open' : ''}" data-craft="${id}" title="${v.name}">${CRAFT_SVG[id] || ''}${v.plural || v.name}</th>`).join('')
         + '<th>Total</th><th>Wind &amp; weather</th><th>Remarks</th></tr>';
       let month = -1;
       let body = '';
@@ -134,37 +136,41 @@ export class UIController {
       });
       html += `<div class="lg-wrap"><table>${head}${body}</table></div>`;
     }
-    html += '<div class="lg-foot">One line for each watch, dusk to ten. Strange sightings in red.</div></div>';
-    // Registry: only what has been seen
-    const seen = Object.entries(VESSELS).filter(([id]) => s.seen[id]);
-    if (seen.length) {
-      html += '<h3>Registry</h3><p class="sub">Vessels entered at Haar Harbour.</p>';
-      for (const [id, v] of seen) {
-        const n = s.seen[id];
-        html += `<div class="reg"><div class="n">${v.name}<span>${v.kind === 'ordinary' ? `${n} in` : `${n} seen`}</span></div><p>${v.entry}</p></div>`;
-      }
+    // Strange sightings have no column; they are named once, in red, under the table
+    const odd = Object.entries(VESSELS).filter(([id, v]) => v.kind !== 'ordinary' && s.seen[id]);
+    if (odd.length) html += '<div class="lg-odd">Also noted: ' + odd.map(([id, v]) => `<span data-craft="${id}">${v.name}</span>`).join(', ') + '</div>';
+    // Tap a craft's figure (or a strange name) to read its entry
+    const open = this.lgOpen && s.seen[this.lgOpen] ? VESSELS[this.lgOpen] : null;
+    if (open) {
+      const n = s.seen[this.lgOpen];
+      html += `<div class="lg-entry">${CRAFT_SVG[this.lgOpen] || ''}<div><b>${open.name}</b><span>${open.kind === 'ordinary' ? `${n} entered` : `seen ${n === 1 ? 'once' : n + ' times'}`}</span><p>${esc(open.entry.replace(/^[A-Z\u2019'’ ,]+\.\s*/, ''))}</p></div></div>`;
     }
-    html += this.lettersHTML();
+    html += `<div class="lg-foot">One line for each watch, dusk to ten. Strange sightings in red.${cols.length ? ' Touch a craft to read its entry.' : ''}</div></div>`;
+    html += this.townsfolkHTML();
     html += `<p class="sub" style="margin-top:14px;text-align:center">The Fog Shift, build ${BUILD.name} (${BUILD.stage} ${BUILD.number})</p>`;
     return html;
   }
 
-  lettersHTML() {
+  /** Townsfolk: who has called or written, and what they said. Nothing for those not yet met. */
+  townsfolkHTML() {
     const s = this.s;
     const got = (l) => !!s.flags['letter_' + l.id];
-    if (!PARCEL_LETTERS.some(got)) return '';
-    const pool = PARCEL_LETTERS.filter((l) => (l.phase || 1) <= s.phase || got(l));
-    const n = pool.filter(got).length;
-    let html = `<h3>Letters</h3><p class="sub">${n} of ${pool.length} kept. Four from one hand brings them to the square.</p>`;
+    const q = (t) => escapeHTML('\u201C' + String(t).replace(/'/g, '\u2019') + '\u201D');
+    let html = '';
     for (const who of ['maud', 'ezra', 'kit', 'hollis']) {
-      const mine = pool.filter((l) => l.who === who);
-      if (!mine.length) continue;
-      html += `<div class="letters-who">${TOWNSFOLK[who].name}<span>${mine.filter(got).length} of ${mine.length}</span></div>`;
-      for (const l of mine) {
-        html += got(l) ? `<div class="letter">${escapeHTML('\u201C' + l.text.replace(/'/g, '\u2019') + '\u201D')}</div>` : '<div class="letter missing">Not yet come.</div>';
-      }
+      const letters = PARCEL_LETTERS.filter((l) => l.who === who && got(l));
+      const lt = new Set(letters.map((l) => l.text));
+      const said = (s.heard[who] || []).filter((t) => !lt.has(t));
+      if (!letters.length && !said.length) continue;
+      const total = PARCEL_LETTERS.filter((l) => l.who === who).length;
+      const p = TOWNSFOLK[who];
+      html += `<div class="tf"><div class="tf-who">${p.name}<span>${p.role}</span>${letters.length ? `<em>${letters.length} of ${total} letters</em>` : ''}</div>`;
+      for (const l of letters) html += `<div class="letter">${q(l.text)}<i>Letter</i></div>`;
+      for (const t of said.slice().reverse()) html += `<div class="said-line">${q(t)}</div>`;
+      html += '</div>';
     }
-    return html;
+    if (!html) return '';
+    return '<h3>Townsfolk</h3><p class="sub">Who has called at the light, and what they said. Four letters from one hand brings them to the square.</p>' + html;
   }
 
   setWeather(kind, pulse = false) {
@@ -225,7 +231,7 @@ export class UIController {
     this.noticeT = seconds;
   }
 
-  say(line) { this.talkQueue.push(line); }
+  say(line) { if (line && line.who && line.text) this.s.hear(line.who, line.text); this.talkQueue.push(line); }
   /** Pin the speech bubble over the speaker, kept on screen and clear of the HUD and tabs. */
   placeTalk() {
     const t = $('talk');
