@@ -38,6 +38,7 @@ export class UIController {
     this.logSeenCount = 0;
 
     $('mute').addEventListener('click', () => this.h.toggleMute());
+    $('lens-pill').addEventListener('click', () => this.h.switchLens?.());
     $('clock-btn').addEventListener('click', () => this.h.windClock());
     for (const b of document.querySelectorAll('#tabs button')) {
       b.addEventListener('click', () => this.openTab(this.tab === b.dataset.tab ? null : b.dataset.tab));
@@ -54,7 +55,7 @@ export class UIController {
         if (l) this.say(l);
       }
     });
-    $('talk').addEventListener('click', () => { this.talkT = 0; });
+    $('talk').addEventListener('click', (e) => { e.stopPropagation(); this.hideTalk(); });
     state.on((type) => { if (type !== 'log' || this.tab === 'log') this.dirty = true; if (type === 'log' || type === 'discover') this.markBadge('log'); });
   }
 
@@ -85,7 +86,7 @@ export class UIController {
     const ups = UPGRADES.filter((u) => u.tab === this.tab && this.s.isVisible(u.id));
     let html = this.tab === 'light'
       ? '<h3>The light and the harbour</h3><p class="sub">Paid in coin, from boats brought in.</p>'
-      : '<h3>The lens</h3><p class="sub">Paid partly in curiosities, from things seen in the fog.</p>';
+      : '<h3>The lens</h3><p class="sub">Each glass shows what the last one cannot. Grinding wants coin, and curiosities: the strange things you have entered in red.</p>';
     if (!ups.length) html += '<p class="sub">Nothing here yet. Keep the lamp on the water.</p>';
     for (const u of ups) {
       const l = this.s.levels[u.id];
@@ -191,7 +192,7 @@ export class UIController {
     this.refreshT -= dt;
     if (this.refreshT <= 0) {
       this.refreshT = 0.3;
-      document.body.classList.toggle('eerie-on', s.totals.curios > 0 || s.levels.lens > 0);
+      document.body.classList.toggle('eerie-on', !!s.flags.prism || !!s.flags.legacyLens || s.levels.lens > 0);
       const lens = LENS_TIERS[s.lensTier];
       $('lens-name').textContent = lens.name;
       document.querySelector('#lens-pill .dot').style.background = lens.css;
@@ -217,7 +218,7 @@ export class UIController {
     if (this.talkT > 0 && this.talkWho) this.placeTalk();
     if (this.talkT > 0) {
       this.talkT -= dt;
-      if (this.talkT <= 0) $('talk').classList.remove('on');
+      if (this.talkT <= 0) this.hideTalk();
     } else if (this.talkQueue.length && this.noticeT <= 0) {
       const line = this.talkQueue.shift();
       this.showTalk(line);
@@ -230,6 +231,9 @@ export class UIController {
     n.classList.add('on');
     this.noticeT = seconds;
   }
+
+  /** Close the bubble now (tap or X); the next queued line waits a moment. */
+  hideTalk() { this.talkT = 0; this.talkWho = null; $('talk').classList.remove('on'); }
 
   say(line) { if (line && line.who && line.text) this.s.hear(line.who, line.text); this.talkQueue.push(line); }
   /** Pin the speech bubble over the speaker, kept on screen and clear of the HUD and tabs. */
@@ -256,7 +260,7 @@ export class UIController {
     this.talkWho = line.who;
     this.placeTalk();
     t.classList.add('on');
-    this.talkT = Math.max(6, line.text.split(' ').length * 0.42);
+    this.talkT = Math.min(14, Math.max(6, line.text.split(' ').length * 0.42));
   }
 
   setMuted(m) {

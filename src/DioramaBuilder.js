@@ -34,7 +34,9 @@ export function inletCentreX(z) { return MIRROR * inletX(z); }
 
 // Rock islets off the coast (raw frame): [x, z, radius]. Part of the land field,
 // so boat routing steers round them like any other shore.
-const ISLETS = [[-8.8, -13.5, 1.3], [16, -16, 1.2]];
+const ISLETS = [[-10.2, -13.5, 1.3], [16, -16, 1.2]];
+/** The same rocks in world units, for the beam: the light stops at them. */
+export const BEAM_ROCKS = ISLETS.map(([x, z, r]) => ({ x: MIRROR * x, z, r: r * 0.95 }));
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;

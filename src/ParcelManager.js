@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { PARCELS } from './config.js';
-import { heightAt } from './DioramaBuilder.js';
+import { heightAt, landField } from './DioramaBuilder.js';
 
 // Parcels are left in the town square by the warehouse
 const SQUARE = [[9.5, 9.8], [10.8, 9.9], [9.6, 11.1], [10.9, 11.0]];
@@ -18,7 +18,21 @@ export class ParcelManager {
     this.scene = scene;
     this.state = state;
     this.camera = camera;
-    this.items = SLOTS.map((p) => {
+    this.items = SLOTS.map((p) => this.makeCrate(p));
+    // One more: the crate that washes up on the beach with the first lens prism
+    const bx = 11.5;
+    let bz = 3;
+    for (let z = 0; z < 12; z += 0.1) { if (landField(bx, z) > 0.9) { bz = z; break; } }
+    const beach = this.makeCrate(new THREE.Vector3(bx, heightAt(bx, bz) + 0.22, bz));
+    beach.special = 'prism';
+    beach.g.rotation.set(0.15, 0.7, -0.1);
+    this.items.push(beach);
+    this._v = new THREE.Vector3();
+    this.restore(state.parcels || 0);
+  }
+
+  makeCrate(p) {
+    {
       const g = new THREE.Group();
       const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.36),
         new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.85, flatShading: true }));
@@ -33,14 +47,15 @@ export class ParcelManager {
       g.position.copy(p);
       g.rotation.y = Math.random() * 0.6 - 0.3;
       g.visible = false;
-      scene.add(g);
+      this.scene.add(g);
       return { g, halo, active: false, t: 0, age: 0, baseY: p.y };
-    });
-    this._v = new THREE.Vector3();
-    this.restore(state.parcels || 0);
+    }
   }
 
-  get count() { return this.items.filter((i) => i.active).length; }
+  /** The prism crate on the beach (once). */
+  placeCrate() { const it = this.items.find((i) => i.special === 'prism'); if (it && !it.active) { it.active = true; it.g.visible = true; it.t = 0; it.age = 0; } }
+
+  get count() { return this.items.filter((i) => i.active && !i.special).length; }
 
   restore(n) { for (let i = 0; i < Math.min(n, this.items.length); i++) this.place(i, false); }
 
@@ -56,7 +71,7 @@ export class ParcelManager {
     if (st.totals.boats < PARCELS.notBeforeBoats) return false;
     const chance = PARCELS.chance + (vesselPhase >= 2 ? PARCELS.phase2Bonus : 0);
     if (Math.random() > chance) return false;
-    const free = this.items.findIndex((i) => !i.active);
+    const free = this.items.findIndex((i) => !i.active && !i.special);
     if (free < 0) return false;
     this.place(free);
     return true;

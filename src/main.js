@@ -18,7 +18,8 @@ import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD, VI
 import { WeatherSystem } from './WeatherSystem.js';
 import { VisitorManager } from './VisitorManager.js';
 import { ParcelManager } from './ParcelManager.js';
-import { landField, heightAt as landHeight } from './DioramaBuilder.js';
+import { Wonders } from './Wonders.js';
+import { landField, heightAt as landHeight, BEAM_ROCKS } from './DioramaBuilder.js';
 
 // ---------------------------------------------------------------------------
 // Renderer + scene
@@ -44,6 +45,7 @@ diorama.buildEnvironment(renderer);
 const particles = new ParticlePool(scene);
 const popups = new PopupPool(document.getElementById('popups'));
 const beam = new BeamSystem(scene, state, diorama.lampWorld);
+beam.blockers = BEAM_ROCKS;
 // Where the beam comes down, a soft pool of light warms the nearby cliffs and water
 const beamPool = new THREE.PointLight(0xffc070, 0, 9, 1.6);
 scene.add(beamPool);
@@ -170,8 +172,13 @@ const events = {
     state.remark('Red punt off the point. Lit her. Not there.', true);
     audio.vanish();
     particles.wisps(s.pos.x, s.pos.z, 50, [0.85, 0.78, 0.72]);
-    if (state.totals.tokens === 1) { say('firstToken'); ui.notice('Entered in the log: one curiosity. The lens can be ground to show more.', 6); }
+    if (state.totals.tokens === 1) { say('firstToken'); ui.notice('Entered in red: one curiosity. And something has come ashore on the beach.', 7); }
+    if (!state.flags.prism) parcels.placeCrate();
     if (state.totals.tokens === 2) say('secondToken');
+  },
+  lured(s) {
+    popups.show(above(s, 2), 'She turns for the harbour', 'note');
+    if (once('firstLured')) state.remark('Schooner, no wake. Turned her in with the green glass.', true);
   },
   silentAmber(s) {
     popups.show(above(s, 2), UI.passesThrough, 'note');
@@ -187,12 +194,35 @@ const events = {
 };
 
 const ships = new ShipManager(scene, state, beam, particles, events);
+let flashK = 0;
+const flashEl = document.getElementById('flash');
+const wonders = new Wonders(scene, state, beam, particles, {
+  popup: (pos, text, kind) => popups.show(pos.clone(), text, kind),
+  remark: (text, odd = false) => state.remark(text, odd),
+  curio: (n, pos) => { state.addCurios(n); state.totals.wonders = (state.totals.wonders || 0) + n; popups.show(pos.clone(), `+${n} ${n === 1 ? 'curiosity' : 'curiosities'}`, 'curio'); audio.curio(); },
+  audio,
+  flash: (k) => { flashK = k; if (flashEl) { flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); } },
+  lensHint: () => { if (state.levels.lens === 0 && once('glowHint')) ui.notice('Amber shows nothing on the rock. The green glass might.', 6); },
+}, BEAM_ROCKS[0]);
 
 // ---------------------------------------------------------------------------
 // Parcels: rare, tap to open. Extras only (coin bundle, a letter, something odd).
 // ---------------------------------------------------------------------------
 let parcels; // created after saves load (below)
+/** The crate on the beach: the first lens prism, and with it the Lens tab. */
+function openPrism(i) {
+  const pos = parcels.open(i).clone(); pos.y += 0.8;
+  audio.unlock(); audio.chime(true);
+  state.flags.prism = true;
+  popups.show(pos, 'A prism of green glass', 'curio');
+  state.remark('Crate on the beach. No mark. Green glass, packed in straw.', true);
+  ui.notice('Packed in straw: a prism of green glass, cut for a lens. A card, in no hand you know: \u201CAmber shows what is there. This shows what else is.\u201D The Lens tab is open.', 10);
+  setTimeout(() => say('prism'), 4000);
+  ui.markBadge?.('lens');
+  saves.save();
+}
 function openParcel(i) {
+  if (parcels.items[i].special === 'prism') { openPrism(i); return; }
   const pos = parcels.open(i).clone();
   pos.y += 0.6;
   audio.unlock();
@@ -263,7 +293,8 @@ const ui = new UIController(state, {
     if (id === 'wick' && l === 1) say('wick');
     if (id === 'clock') state.wind();
     if (id === 'clock' && l === 1) { say('clockwork'); ui.notice(`The clockwork turns the lamp when you leave it be. It runs ${Math.round(state.clockRun() / 60)} minutes a winding. ${usedTouch ? 'Tap' : 'Click'} it to wind.`, 7); }
-    if (id === 'lens' && l === 1) say('lens');
+    if (id === 'lens') { state.lensSel = l; beam.syncLens(); }
+    if (id === 'lens' && l === 1) { say('lens'); ui.notice(`Sea-glass fitted. ${usedTouch ? 'Tap' : 'Click'} the lens to change glass. Coloured glass does not carry as far as amber.`, 8); }
     if (id === 'harbour' && l === 1) say('harbour');
     if (id === 'harbour' && l === 4) visit('b_customs');
     if (id === 'bell' && l === 1) visit('b_bell');
@@ -281,6 +312,14 @@ const ui = new UIController(state, {
     audio.windClock();
     if (wasDown) state.remark('Clock wound.');
     saves.save();
+  },
+  switchLens() {
+    audio.unlock();
+    if (state.levels.lens === 0) { ui.notice('Only the amber glass is fitted. Grind another in the Lens tab.', 5); return; }
+    state.lensSel = (state.lensSel + 1) % (state.levels.lens + 1);
+    beam.syncLens();
+    audio.bell(state.lensSel === 0 ? 660 : state.lensSel === 1 ? 740 : 830, 0.03, 0, 0.5);
+    ui.dirty = true;
   },
   toggleMute() {
     audio.unlock();
@@ -343,6 +382,8 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.getElementById('build-name').textContent = `${BUILD.name} (${BUILD.stage} ${BUILD.number})`;
 const savedAt = saves.load();
 parcels = new ParcelManager(scene, state, camera);
+// Saves from before the prism crate already had the Lens tab: keep it, and still wash the crate up
+if (state.totals.curios > 0 && !state.flags.prism) { state.flags.legacyLens = true; parcels.placeCrate(); }
 weather = new WeatherSystem(scene, state, (kind) => {
   const def = WEATHER.kinds[kind];
   state.noteWeather(def.name);
@@ -458,6 +499,10 @@ function step(dt) {
   diorama.haarBank = haarNow * 0.3;
   diorama.setBeam(beam.origin, beam.angle, state.halfWidth(), beam.reachNow || state.reach(), dt);
   diorama.update(dt, t);
+  wonders.update(dt, t, { started, glowOK: !!state.flags.prism, rain: weather.mix.rain });
+  // Lightning lifts the whole scene for a breath
+  flashK = Math.max(0, flashK - dt * 3.2);
+  diorama.hemi.intensity = 1.9 + flashK * (5 + Math.sin(t * 60) * 2);
   applyFog();
   {
     // Fog meter beside the weather: how thick it is right now (weather plus the deepening haar)
@@ -530,7 +575,7 @@ function step(dt) {
     if (k >= 1) { p.o.scale.setScalar(p.s); popping.splice(i, 1); }
   }
   {
-    const r = (beam.reachNow || 15) * 0.82;
+    const r = (beam.reachNow || 15) * Math.min(0.82, beam.beams[0].f * 0.9);
     beamPool.position.set(beam.origin.x + Math.cos(beam.angle) * r, 1.6, beam.origin.z + Math.sin(beam.angle) * r);
     beamPool.color.setHex(beam.lampColor);
     beamPool.intensity = 9 * state.brightness();
@@ -548,7 +593,7 @@ window.fogShift = {
   give(c = 1000, q = 20) { state.addCoins(c); state.addCurios(q); },
   buy(id) { ui.h.buy(id); },
   landField,
-  get parcels() { return parcels; }, openParcel,
+  get parcels() { return parcels; }, openParcel, wonders,
   get weather() { return weather; }, get visitors() { return visitors; }, diorama, ui,
   step(seconds, fps = 30) { for (let i = 0; i < seconds * fps; i++) { elapsed += 1 / fps; step(1 / fps); } renderer.render(scene, camera); },
   start() { document.getElementById('start').click(); },

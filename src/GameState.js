@@ -37,7 +37,7 @@ export class GameState {
 
   // ----- derived stats ------------------------------------------------------
   get phase() { return this.levels.harbour >= PHASE2_HARBOUR_LEVEL ? 2 : 1; }
-  get lensTier() { return this.levels.lens; }
+  get lensTier() { return this.lensSel; }
   get lens() { return LENS_TIERS[this.levels.lens]; }
   get hasClockwork() { return this.levels.clock > 0; }
   /** Seconds one winding runs at the current level. */
@@ -47,7 +47,10 @@ export class GameState {
 
   turnSpeed() { return BEAM.baseTurnSpeed + this.levels.gear * BEAM.turnSpeedPerLevel; }
   turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * 0.35); }
-  reach() { return (BEAM.baseReach + this.levels.glass * BEAM.reachPerLevel) * this.wx.reach; }
+  reach() { return (BEAM.baseReach + this.levels.glass * BEAM.reachPerLevel) * this.wx.reach * (this.lensSel > 0 ? 0.8 : 1); }
+  /** The glass fitted right now (one at a time): 0 amber, 1 sea-glass, 2 heather. */
+  get lensSel() { return Math.min(this.flags.lensSel || 0, this.levels.lens); }
+  set lensSel(v) { this.flags.lensSel = Math.max(0, Math.min(v, this.levels.lens)); this.emit('lens'); }
   halfWidth() { return BEAM.baseHalfWidth + this.levels.wick * BEAM.halfWidthPerLevel; }
   litMult() { return BEAM.litSpeedMult + this.levels.wick * BEAM.litSpeedPerLevel; }
   brightness() { return 0.62 + this.levels.wick * 0.09; }
@@ -97,7 +100,8 @@ export class GameState {
   }
   /** Some upgrades are hidden until they make sense. */
   isVisible(id) {
-    if (id === 'lens' || id === 'bell') return this.totals.curios > 0 || this.totals.tokens > 0;
+    if (id === 'lens') return !!this.flags.prism || !!this.flags.legacyLens || this.levels.lens > 0;
+    if (id === 'bell') return this.totals.curios > 0 || this.totals.tokens > 0;
     if (id === 'clock') return this.totals.boats >= 3;
     return true;
   }

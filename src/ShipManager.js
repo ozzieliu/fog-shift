@@ -397,7 +397,15 @@ export class ShipManager {
     const s = this.acquire(type);
     let pts, x0 = 0, lane = 0;
     const fromSide = !near && type !== 'stillwake' && Math.random() < 0.35;
-    if (!outbound && fromSide) {
+    let passing = false;
+    if (type === 'stillwake') {
+      // She stands along the coast and past, unless the green light turns her in
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const z0 = -22 + Math.random() * 5;
+      x0 = side * 40;
+      pts = [V3(x0, z0), V3(side * 16, z0 + 1), V3(0, z0 - 1), V3(-side * 16, z0 + 0.5), V3(-side * 42, z0)];
+      passing = true;
+    } else if (!outbound && fromSide) {
       // In from the side: along the coast from the east or west, then into the inlet
       const side = Math.random() < 0.5 ? -1 : 1;
       lane = LANES[Math.floor(Math.random() * LANES.length)];
@@ -443,7 +451,7 @@ export class ShipManager {
       revealFloor: outbound ? 0.7 : 0.18, timer: 0, vanishT: 0, wakeAcc: 0, amberNoted: false,
       seed: Math.random() * 10, startX: x0, lane,
       base: pts[0].clone(), avoid: new THREE.Vector3(), push: new THREE.Vector3(), brake: 1,
-      yieldSide: 0, yieldT: 0, yieldDist: 0, faceH: null,
+      yieldSide: 0, yieldT: 0, yieldDist: 0, faceH: null, passing,
     });
     s.length = s.curve.getLength();
     this.ships.push(s);
@@ -568,7 +576,7 @@ export class ShipManager {
       if (!shows) {
         effectiveLit = false;
         if (!s.amberNoted) { s.amberNoted = true; this.events.silentAmber?.(s); }
-      }
+      } else if (s.passing) this.lure(s);
     }
     if (s.kind === 'token' && hits && s.vanishT === 0) {
       s.litTime += dt;
@@ -606,6 +614,7 @@ export class ShipManager {
     s.u_ = Math.min(1, s.u_ + step / s.length);
     if (!s.paid) { s.totalDist += step; if (s.lit) s.litDist += step; }
     this.place(s, t);
+    if (s.passing && s.u_ > 0.96 && s.vanishT === 0) this.startVanish(s, 'gone');
     if (s.u_ >= 1) s.alive = false;
 
     // --- giving way: ease toward a side offset while yielding, back to the line after.
@@ -712,6 +721,19 @@ export class ShipManager {
     if (s.vanishT > 0) return;
     s.vanishT = 0.0001;
     this.events.vanished?.(s, why);
+  }
+
+  /** The green light turns a passing ship: a new course, from where she is, into the inlet. */
+  lure(s) {
+    s.passing = false;
+    const fx = Math.cos(s.heading), fz = Math.sin(s.heading);
+    const p0 = s.base.clone();
+    const pts = [p0, V3(p0.x + fx * 3, p0.z + fz * 3 + 1.5), V3(p0.x * 0.4 + 2, -8), V3(2.0, -3)];
+    pts.push(...this.inletPath(inLane(s.def.size), [2, 5, 8, 15, 22, END_Z]));
+    s.curve = new THREE.CatmullRomCurve3(this.safeRoute(pts, s.def.size), false, 'centripetal');
+    s.length = s.curve.getLength();
+    s.u_ = 0;
+    this.events.lured?.(s);
   }
 
   /** Number of boats currently making slow way unlit (for hints). */

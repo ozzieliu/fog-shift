@@ -300,6 +300,31 @@ export class AudioEngine {
     });
   }
 
+  /** Thunder: a crack (near) or a long low roll (far), filtered noise. */
+  thunder() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, dur = 3.5 + Math.random() * 2.5;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuffer(dur, true);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(120, t + dur * 0.6);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.32, t + 0.05);
+    for (let i = 1; i < 6; i++) g.gain.linearRampToValueAtTime(0.12 + Math.random() * 0.18, t + i * dur / 7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(lp).connect(g).connect(this.master); src.start(t); src.stop(t + dur + 0.1);
+  }
+
+  /** A whale's blow out on the water: a long breathy whoosh. */
+  whaleBlow() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuffer(1.8);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(260, t + 1.4);
+    const g = c.createGain(); this.env(g, t, 0.12, 0.09, 1.4);
+    src.connect(bp).connect(g).connect(this.master); src.start(t);
+  }
+
   /** A boat vanishing: a soft downward shimmer. */
   vanish() {
     if (!this.ctx) return;

@@ -94,7 +94,7 @@ export class BeamSystem {
       spot.position.copy(this.origin);
       this.scene.add(spot); this.scene.add(spot.target);
 
-      this.beams.push({ holder, mesh, mat, spot, offset: 0, colorId: 'amber', active: false });
+      this.beams.push({ holder, mesh, mat, spot, offset: 0, colorId: 'amber', active: false, f: 1 });
     }
 
     // Light motes drifting in the main beam
@@ -110,15 +110,17 @@ export class BeamSystem {
     this.pivot.add(this.motes);
 
     this.geo = [];   // per-beam screen-space triangles, refreshed each frame
+    this.blockers = []; // rocks that stop the light: { x, z, r } in world units
     this.syncLens();
   }
 
   /** Apply lens tier + wick + long glass to the beams. */
   syncLens() {
     const s = this.state;
+    // One glass at a time: a single beam in the colour of the glass fitted
     const tier = s.lensTier;
-    const offsets = LENS_TIERS[tier].offsets;
-    const colors = LENS_BEAM_COLORS[tier];
+    const offsets = [0];
+    const colors = [LENS_TIERS[tier].id];
     const reach = s.reach();
     const hw = s.halfWidth();
     // The cone is tilted down so it meets the water near the end of its reach
@@ -150,6 +152,23 @@ export class BeamSystem {
     this.lampColor = first.color;
   }
 
+  /** How far along its length (0..1) a beam at heading a gets before a rock stops it. */
+  blockFraction(a, reach) {
+    let f = 1;
+    const hw = this.state.halfWidth();
+    for (const k of this.blockers) {
+      const dx = k.x - this.origin.x, dz = k.z - this.origin.z, d = Math.hypot(dx, dz);
+      if (d - k.r > reach * 1.05 || d < k.r) continue;
+      const angR = Math.asin(Math.min(1, k.r / d));
+      const da = Math.abs(angleDiff(a, Math.atan2(dz, dx)));
+      if (da > angR + hw * 0.6) continue;
+      const hit = THREE.MathUtils.clamp((d - k.r * 0.55) / (reach * 1.05), 0.15, 1);
+      const edge = 1 - THREE.MathUtils.smoothstep(da, angR * 0.85, angR + hw * 0.6);
+      f = Math.min(f, THREE.MathUtils.lerp(1, hit, edge));
+    }
+    return f;
+  }
+
   // ----- screen-space helpers --------------------------------------------------
   /** Project a world point to aspect-corrected screen units (x right, y up). */
   toScreen(v, out = { x: 0, y: 0, ok: true }) {
@@ -166,10 +185,10 @@ export class BeamSystem {
   }
 
   /** Screen triangle (lamp, far-left, far-right) of the cone at heading a. */
-  coneTriangle(a, out) {
+  coneTriangle(a, out, f = 1) {
     const L = this.toScreen(this.origin, out.L);
-    this.axisPoint(a, 1, this._w);
-    const rx = -Math.sin(a) * this.coneRadius, rz = Math.cos(a) * this.coneRadius;
+    this.axisPoint(a, f, this._w);
+    const rx = -Math.sin(a) * this.coneRadius * f, rz = Math.cos(a) * this.coneRadius * f;
     this._w2.set(this._w.x + rx, this._w.y, this._w.z + rz);
     this.toScreen(this._w2, out.A);
     this._w2.set(this._w.x - rx, this._w.y, this._w.z - rz);
@@ -298,13 +317,18 @@ export class BeamSystem {
       b.mat.uniforms.uTime.value = t;
       if (!b.active) continue;
       const a = this.angle + b.offset;
-      b.spot.target.position.set(this.origin.x + Math.cos(a) * reach * 0.8, 0, this.origin.z + Math.sin(a) * reach * 0.8);
+      // A rock in the way stops the light: the cone (and what it can light) ends at the rock
+      const want = this.blockFraction(a, reach);
+      b.f += (want - b.f) * Math.min(1, dt * 14);
+      b.mesh.scale.set(this.coneLen * b.f, this.coneRadius * b.f, this.coneRadius * b.f);
+      b.spot.distance = reach * 1.6 * b.f;
+      b.spot.target.position.set(this.origin.x + Math.cos(a) * reach * 0.8 * b.f, 0, this.origin.z + Math.sin(a) * reach * 0.8 * b.f);
     }
 
     // Motes drift outward along the main beam
     for (let i = 0; i < this.moteSeed.length; i++) {
       const sd = this.moteSeed[i];
-      const along = ((sd * 7.31 + t * 0.03 * (0.5 + sd)) % 1) * reach;
+      const along = ((sd * 7.31 + t * 0.03 * (0.5 + sd)) % 1) * reach * this.beams[0].f;
       const spread = Math.tan(s.halfWidth()) * along;
       this.motePos[i * 3] = along;
       this.motePos[i * 3 + 1] = -along * (this.origin.y / reach) * 0.85 + Math.sin(sd * 40 + t * 0.7) * spread * 0.5;
@@ -317,7 +341,7 @@ export class BeamSystem {
       const b = this.beams[i];
       if (!b.active) continue;
       const g = this.geo[i] || (this.geo[i] = { L: {}, A: {}, B: {}, E: {} });
-      this.coneTriangle(this.angle + b.offset, g);
+      this.coneTriangle(this.angle + b.offset, g, b.f);
     }
   }
 }

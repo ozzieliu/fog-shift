@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Stromness', number: 10, stage: 'alpha' };
+export const BUILD = { name: 'Lerwick', number: 11, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -194,8 +194,8 @@ export const UPGRADES = [
     id: 'lens', tab: 'lens', max: 2,
     title: (l) => (l === 0 ? 'Grind the lens: Sea-glass' : 'Grind the lens: Heather'),
     desc: (l) => (l === 0
-      ? 'Splits the light. A second beam, pale green, shows what amber will not.'
-      : 'A third beam, the colour of the hills.'),
+      ? 'Green glass, to fit in place of the amber. Shows what amber passes over: a glow on the rock, a schooner with no wake. Does not carry as far.'
+      : 'Glass the colour of the hills. Holds what the lightning shows. Does not carry as far.'),
     cost: (l) => (l === 0 ? { coins: 260, curios: 5 } : { coins: 1800, curios: 18 }),
   },
   {
@@ -229,6 +229,7 @@ export const LINES = {
   phase2:      { who: 'hollis', text: 'I am obliged to record every vessel by name, tonnage and port of registry. I am not obliged to record vessels that decline to be there, and I would be grateful if they went on declining.' },
   firstPacket: { who: 'hollis', text: 'The mail is late. The fog, I am told, is customary. I have written to St. John\'s about both.' },
   clockwork:   { who: 'kit',    text: 'Does it turn by itself all night? Who winds it? Is it you? Ezra says it\'s you.' },
+  prism:       { who: 'ezra',   text: 'Sea-glass, they call that, and there\'s men in Kirkwall would give a week\'s wages to know who cut it, and men in Kirkwall would give two to not know. Grind it in. Then we\'ll both know.' },
   lens:        { who: 'ezra',   text: 'Green glass in a lamp, and my father would have had something to say about it, and he\'d have said it at length, and then he\'d have come up the hill to look.' },
   harbour:     { who: 'maud',   text: 'Another berth. That\'s four boats I can be owed money by instead of three.' },
 };

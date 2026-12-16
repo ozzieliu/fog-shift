@@ -14,6 +14,7 @@
 </head>
 <body>
   <canvas id="game" aria-label="Haar Head Light, the cove and the sea in fog"></canvas>
+  <div id="flash"></div>
   <div id="popups"></div>
   <div id="aim-ring" aria-hidden="true"></div>
   <div id="visits"></div>
@@ -34,12 +35,12 @@
       </div>
     </div>
     <div class="row">
-      <div id="lens-pill" class="pill glass eerie" title="Fresnel lens"><i class="dot"></i><span>Lens: <b id="lens-name">Amber</b></span></div>
+      <div id="lens-pill" class="pill glass eerie" title="Tap to change glass"><i class="dot"></i><span>Lens: <b id="lens-name">Amber</b></span></div>
     </div>
   </header>
 
   <div id="notice" class="glass" role="status"></div>
-  <div id="talk" role="status" aria-live="polite"><div class="who"></div><div class="line"></div></div>
+  <div id="talk" role="status" aria-live="polite"><button id="talk-x" type="button" aria-label="Close">&times;</button><div class="who"></div><div class="line"></div></div>
 
   <!-- Bottom dock -->
   <footer id="dock">
