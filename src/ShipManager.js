@@ -20,7 +20,9 @@ const V3 = (x, z) => new THREE.Vector3(x, 0, z);
 // incoming boats keep to the west half and outgoing boats to the east half.
 const LANES = [-1.6, -0.8, 0, 0.8, 1.6];
 // Bigger boats keep further over, so inbound and outbound pass with room
-const inLane = (size) => -Math.min(1.5, 0.5 + 0.45 * size), outLane = (size) => Math.min(1.5, 0.5 + 0.45 * size);
+// Small craft keep to their side of the inlet; the big ships take turns, so they keep nearer the middle
+const laneW = (size) => (size >= 1.3 ? 1.0 : Math.min(1.5, 0.5 + 0.45 * size));
+const inLane = (size) => -laneW(size), outLane = (size) => laneW(size);
 const SAFE_Z = 9;          // past this line a boat is in safe (paid)
 const CLEAR_Z = -24;       // an outgoing boat past this line is clear of the point (paid)
 const END_Z = 30;          // the inlet runs off screen; boats are removed here
@@ -353,18 +355,18 @@ export class ShipManager {
    * Route finding: nudge waypoints until the whole curve keeps clear of land
    * (the shore, Haar Head and the rock islets). The first and last points stay.
    */
-  safeRoute(pts) {
+  safeRoute(pts, size = 1) {
     const grad = (x, z) => {
       const e = 0.5;
       return [landField(x + e, z) - landField(x - e, z), landField(x, z + e) - landField(x, z - e)];
     };
-    for (let iter = 0; iter < 12; iter++) {
+    for (let iter = 0; iter < 20; iter++) {
       const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
       let worst = null, worstF = -Infinity, worstU = 0;
       for (let i = 0; i <= 80; i++) {
         const u = i / 80;
         const p = c.getPointAt(u);
-        const clear = p.z > 3 ? 1.3 : 2.2;    // the inlet is narrow; the open sea is not
+        const clear = p.z > 3 ? 1.3 : 2.0 + 0.35 * size;    // the inlet is narrow; the open sea is not; big hulls want more room
         const f = landField(p.x, p.z) + clear;
         if (f > 0 && f > worstF) { worstF = f; worst = p; worstU = u; }
       }
@@ -388,6 +390,8 @@ export class ShipManager {
 
   spawn(type = this.pickType(), near = false, outbound = null) {
     const st = this.state;
+    // Big ships line up on the inlet before the mouth instead of cutting the corner
+    const lk = VESSELS[type] && VESSELS[type].size >= 1.3 ? 0.15 : 0.6;
     if (outbound === null) outbound = type !== 'redpunt' && type !== 'stillwake' && st.totals.boats >= 3 && Math.random() < 0.35;
     const def = VESSELS[type];
     const s = this.acquire(type);
@@ -400,9 +404,9 @@ export class ShipManager {
       const z0 = -12 - Math.random() * 14;
       x0 = side * 36;
       pts = [V3(x0, z0), V3(side * 22, z0 + 1.5 + lane * 0.4)];
-      if (side < 0) pts.push(V3(-12, -17 + lane * 0.4), V3(-0.5 + lane * 0.6, -14.5), V3(2.0 + lane * 0.6, -4));
-      else pts.push(V3(12, z0 * 0.5 + lane * 0.4), V3(4.5 + lane * 0.6, -3));
-      pts.push(...this.inletPath(inLane(def.size), [2, 8, 15, 22, END_Z]));
+      if (side < 0) pts.push(V3(-12, -17 + lane * 0.4), V3(-0.5 + lane * 0.6, -14.5), V3(2.0 + lane * lk, -4));
+      else pts.push(V3(12, z0 * 0.5 + lane * 0.4), V3(4.5 + lane * lk, -3));
+      pts.push(...this.inletPath(inLane(def.size), [2, 5, 8, 15, 22, END_Z]));
     } else if (!outbound) {
       // Lanes: pick the start point farthest from boats already out there
       let bestGap = -1;
@@ -418,9 +422,9 @@ export class ShipManager {
       lane = free[Math.floor(Math.random() * free.length)];
       pts = [V3(x0, near ? -28 : WORLD.spawnZ)];
       // From the left, round Haar Head's point; otherwise straight for the inlet
-      if (x0 < -2) pts.push(V3(x0 * 0.55 - 2 + lane, -24), V3(-0.5 + lane * 0.6, -14.5), V3(2.0 + lane * 0.6, -4));
+      if (x0 < -2) pts.push(V3(x0 * 0.55 - 2 + lane, -24), V3(-0.5 + lane * 0.6, -14.5), V3(2.0 + lane * lk, -4));
       else pts.push(V3(x0 * 0.6 + lane, -24), V3(x0 * 0.3 + 3 + lane * 0.6, -10));
-      pts.push(...this.inletPath(inLane(def.size), [2, 8, 15, 22, END_Z]));
+      pts.push(...this.inletPath(inLane(def.size), [2, 5, 8, 15, 22, END_Z]));
     } else {
       // Leaving: out of the inlet in the east lane, then out to sea past the point
       x0 = 4 + Math.random() * 20;
@@ -430,7 +434,7 @@ export class ShipManager {
       if (Math.random() < 0.4) { const zc = -16 - Math.random() * 8; pts.push(V3(18, zc), V3(30, zc - 2), V3(44, zc - 3)); }
       else pts.push(V3(x0, -22), V3(x0, -46));
     }
-    pts = this.safeRoute(pts);
+    pts = this.safeRoute(pts, def.size);
     Object.assign(s, {
       id: NEXT_ID++, def, kind: def.kind, alive: true,
       mode: outbound ? 'leaving' : 'approach', curve: new THREE.CatmullRomCurve3(pts, false, 'centripetal'),
@@ -529,7 +533,9 @@ export class ShipManager {
     }
     // Keep off the rocks: land pushes boats back toward open water
     for (const s of list) {
-      const f = landField(s.pos.x, s.pos.z);
+      // Bigger hulls keep a wider berth from the bank
+      const m = 1.0 + 0.25 * s.def.size;
+      const f = landField(s.pos.x, s.pos.z) + m - 1.0;
       if (f > -1.0) {
         const e = 0.5;
         const gx = landField(s.pos.x + e, s.pos.z) - landField(s.pos.x - e, s.pos.z);
@@ -537,6 +543,16 @@ export class ShipManager {
         const gl = Math.hypot(gx, gz) || 1;
         const k = Math.min(1.5, (f + 1.0) * 1.5);
         s.push.x -= (gx / gl) * k; s.push.z -= (gz / gl) * k;
+      }
+    }
+    // The inlet is one ship wide for the big ones: a big ship going out waits up
+    // the inlet (out of sight) while a big ship is coming in, then follows her out.
+    const big = (o) => o.alive && o.vanishT === 0 && o.def.size >= 1.3;
+    for (const s of list) {
+      if (!big(s)) continue;
+      if (s.mode === 'leaving' && s.pos.z > 22) {
+        // waiting up the inlet while a big ship is inside it, coming in
+        if (list.some((o) => o !== s && big(o) && o.mode === 'approach' && o.pos.z > 0 && o.pos.z < s.pos.z - 3)) s.brake = 0;
       }
     }
   }
@@ -596,7 +612,8 @@ export class ShipManager {
     // The offset moves slowly (never faster than a third of the boat's speed), so it reads as steering.
     s.yieldT -= dt;
     const cap = 2.2 * s.def.size;
-    const side = s.yieldT > 0 ? s.yieldSide * s.yieldDist : 0;
+    // In the narrow inlet there is no room to sheer off far: slow down instead
+    const side = s.yieldT > 0 ? s.yieldSide * (s.pos.z > 2 ? Math.min(s.yieldDist, 0.5) : s.yieldDist) : 0;
     const tx = -Math.sin(s.heading) * side + s.push.x * cap, tz = Math.cos(s.heading) * side + s.push.z * cap;
     const wx = tx - s.avoid.x, wz = tz - s.avoid.z;
     const wl = Math.hypot(wx, wz);

@@ -56,11 +56,13 @@ function penCoords(x, z) {
   const side = Math.sign(abx * (z - PEN_A.y) - abz * (x - PEN_A.x)) || 1;
   return { t, d: Math.hypot(x - px, z - pz), side };
 }
-/** 0..1: the sand beach on Haar Head's east shore, facing the harbour. */
+/** 0..1: the sand beach on the mainland's east coast, right of the harbour mouth (raw frame). */
+const BEACH = { x0: -20, x1: -6.5 };   // raw x range (world x 6.5 .. 20)
 function beachMask(x, z) {
-  const { t, side } = penCoords(x, z);
-  if (side > 0) return 0;
-  return THREE.MathUtils.smoothstep(t, 0.08, 0.2) * (1 - THREE.MathUtils.smoothstep(t, 0.42, 0.56));
+  const band = THREE.MathUtils.smoothstep(x, BEACH.x0, BEACH.x0 + 3) * (1 - THREE.MathUtils.smoothstep(x, BEACH.x1 - 3, BEACH.x1));
+  if (band <= 0) return 0;
+  const dz = z - coastZ(x);
+  return band * THREE.MathUtils.smoothstep(dz, -3.0, -1.5) * (1 - THREE.MathUtils.smoothstep(dz, 2.2, 4.2));
 }
 
 /** Peninsula: distance-from-axis field, positive inside. Ragged rocky edges, one beach. */
@@ -68,16 +70,16 @@ function peninsulaField(x, z) {
   const { t, d } = penCoords(x, z);
   // Narrow neck in the middle, a rounded head at the point
   const width = 2.3 - 0.9 * Math.sin(t * Math.PI) + 0.9 * Math.max(0, t - 0.75) * 4;
-  const beach = beachMask(x, z);
-  // Two octaves of noise give coves, knuckles and spurs; the beach is a smooth sweep
+  // Two octaves of noise give coves, knuckles and spurs
   const rough = (vnoise(x * 1.3, z * 1.3) - 0.5) * 1.05 + (vnoise(x * 2.5 + 11, z * 2.5) - 0.5) * 0.55;
-  return width + beach * 1.5 - d + rough * (1 - beach * 0.85);
+  return width - d + rough;
 }
 
 /** Positive = metres inland from the waterline (world coordinates). */
 export function landField(x, z) { return landFieldRaw(MIRROR * x, z); }
 function landFieldRaw(x, z) {
-  let main = z - coastZ(x) + (vnoise(x * 0.8, z * 0.8) - 0.5) * 1.2;
+  const bch = beachMask(x, z);
+  let main = z - coastZ(x) + (vnoise(x * 0.8, z * 0.8) - 0.5) * 1.2 * (1 - bch * 0.8) + bch * 0.6;
   // Carve the inlet: a channel that widens into a mouth at the coast
   if (z > INLET.mouthZ - 4) {
     const widen = Math.max(0, INLET.mouthZ + 2 - z) * 0.6;
@@ -109,10 +111,11 @@ function heightRaw(x, z) {
   const pen = THREE.MathUtils.smoothstep(peninsulaField(x, z) - (z - coastZ(x)), -0.5, 0.5);
   if (pen > 0) {
     const crag = (vnoise(x * 2.3 + 5, z * 2.3) - 0.5) * 0.9 + Math.max(0, vnoise(x * 4.1, z * 4.1 + 3) - 0.6) * 1.6;
-    const beach = beachMask(x, z);
-    h += crag * pen * (1 - tip) * (1 - beach);
-    h = THREE.MathUtils.lerp(h, Math.min(h, 0.12 + s * 0.22), beach * pen);
+    h += crag * pen * (1 - tip);
   }
+  // The beach shelves gently up from the water before the land rises behind it
+  const beach = beachMask(x, z);
+  if (beach > 0) h = THREE.MathUtils.lerp(h, Math.min(h, 0.1 + s * 0.2), beach);
   return h;
 }
 
@@ -268,7 +271,7 @@ export class DioramaBuilder {
       m.castShadow = true; this.scene.add(m);
     });
 
-    // Boulders and knuckles of rock along Haar Head's shore (none on the beach)
+    // Boulders and knuckles of rock along Haar Head's shore
     const bould = new THREE.MeshStandardMaterial({ color: 0x55534f, roughness: 0.95, flatShading: true });
     const bg = new THREE.DodecahedronGeometry(1, 0);
     let placed = 0;
@@ -279,7 +282,7 @@ export class DioramaBuilder {
       const dd = 0.6 + hash2(i, 47) * 3.2;
       const x = rx + side * nx * dd, z = rz + side * nz * dd;
       const f = landFieldRaw(x, z);
-      if (f < -0.35 || f > 0.9 || beachMask(x, z) > 0.05) continue;
+      if (f < -0.35 || f > 0.9) continue;
       if (Math.hypot(x - PEN_B.x, z - PEN_B.y) < 2.2) continue;
       const r = 0.18 + hash2(i, 53) * 0.32;
       const m = new THREE.Mesh(bg, bould);
