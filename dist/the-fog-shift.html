@@ -250,6 +250,11 @@ body:not(.eerie-on) #talk { top: 0; }
 #clock-btn.rundown { border-color: rgba(230, 201, 135, 0.8); animation: wxPulse 1.6s ease-out infinite; }
 #clock-btn.low .led { background: #d98a3a; box-shadow: 0 0 8px #d98a3a; }
 
+.topright { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+.topright #compass { width: 40px; height: 40px; }
+.topright #compass b { top: 1px; font-size: 9px; }
+.topright #needle { height: 24px; margin-top: -12px; }
+
 </style>
 </head>
 <body>
@@ -266,9 +271,12 @@ body:not(.eerie-on) #talk { top: 0; }
         <div class="pill glass eerie" title="Curiosities"><i class="curio-ico"></i><span id="curios">0</span><small>curiosities</small></div>
         <div id="wx-pill" class="pill glass" title="Weather tonight, and how thick the fog is"><i id="wx-ico"></i><span id="wx-name">Clear</span><span class="meter fogm" aria-label="Fog"><i id="fog-bar"></i></span></div>
       </div>
+      <div class="topright">
+      <div id="compass" class="glass" title="Lamp heading"><b>N</b><div id="needle"></div></div>
       <button id="mute" class="pill glass" aria-label="Sound on" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path id="wave" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path id="cross" d="M23 9l-6 6M17 9l6 6" style="display:none"/></svg>
       </button>
+      </div>
     </div>
     <div class="row">
       <div id="lens-pill" class="pill glass eerie" title="Fresnel lens"><i class="dot"></i><span>Lens: <b id="lens-name">Amber</b></span></div>
@@ -283,7 +291,6 @@ body:not(.eerie-on) #talk { top: 0; }
     <div class="row">
       <button id="clock-btn" class="glass" aria-pressed="true"><i class="led"></i><span>Clockwork: <b id="clock-state">wound</b></span></button>
       <span></span>
-      <div id="compass" class="glass" title="Lamp heading"><b>N</b><div id="needle"></div></div>
     </div>
     <div id="drawer" class="glass"><div id="panel"></div></div>
     <nav id="tabs" class="glass" role="tablist">

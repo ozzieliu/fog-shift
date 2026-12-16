@@ -238,3 +238,8 @@ body:not(.eerie-on) #talk { top: 0; }
 
 #clock-btn.rundown { border-color: rgba(230, 201, 135, 0.8); animation: wxPulse 1.6s ease-out infinite; }
 #clock-btn.low .led { background: #d98a3a; box-shadow: 0 0 8px #d98a3a; }
+
+.topright { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+.topright #compass { width: 40px; height: 40px; }
+.topright #compass b { top: 1px; font-size: 9px; }
+.topright #needle { height: 24px; margin-top: -12px; }
