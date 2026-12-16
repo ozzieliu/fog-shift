@@ -57,27 +57,51 @@ export class AudioEngine {
     return buf;
   }
 
-  /** Surf (pink noise with a slow swell) and wind (brown noise, band-passed). */
+  /**
+   * Surf and wind come in sets, not as a drone: a wave washes in and draws
+   * back every 4 to 5 seconds, and the wind gusts between waves now and then.
+   * Both noise sources loop quietly underneath; envelopes are scheduled ahead.
+   */
   buildBed() {
     const c = this.ctx;
     const surf = c.createBufferSource(); surf.buffer = this.noiseBuffer(6); surf.loop = true;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-    const g = c.createGain(); g.gain.value = 0.11;
-    const swell = c.createOscillator(); swell.frequency.value = 0.11;
-    const swellAmt = c.createGain(); swellAmt.gain.value = 0.07;
-    swell.connect(swellAmt).connect(g.gain);
-    const lfoF = c.createGain(); lfoF.gain.value = 220; swell.connect(lfoF).connect(lp.frequency);
-    surf.connect(lp).connect(g).connect(this.master);
+    this.surfLP = c.createBiquadFilter(); this.surfLP.type = 'lowpass'; this.surfLP.frequency.value = 300;
+    this.surfG = c.createGain(); this.surfG.gain.value = 0.004;
+    surf.connect(this.surfLP).connect(this.surfG).connect(this.master);
 
     const wind = c.createBufferSource(); wind.buffer = this.noiseBuffer(8, true); wind.loop = true;
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.7;
-    const wg = c.createGain(); wg.gain.value = 0.05;
-    const gust = c.createOscillator(); gust.frequency.value = 0.047;
-    const gustAmt = c.createGain(); gustAmt.gain.value = 380;
-    gust.connect(gustAmt).connect(bp.frequency);
-    wind.connect(bp).connect(wg).connect(this.master);
+    this.windBP = c.createBiquadFilter(); this.windBP.type = 'bandpass'; this.windBP.frequency.value = 600; this.windBP.Q.value = 0.8;
+    this.windG = c.createGain(); this.windG.gain.value = 0.003;
+    wind.connect(this.windBP).connect(this.windG).connect(this.master);
 
-    surf.start(); swell.start(); wind.start(); gust.start();
+    surf.start(); wind.start();
+    this.nextWave = c.currentTime + 0.8;
+    this.nextGust = c.currentTime + 2.6;
+    this.bedTimer = setInterval(() => this.scheduleBed(), 500);
+  }
+
+  scheduleBed() {
+    const c = this.ctx, now = c.currentTime;
+    if (c.state !== 'running') return;
+    if (this.nextWave < now) this.nextWave = now + 0.2; // after a pause, start fresh
+    while (this.nextWave < now + 1.5) {
+      const t = this.nextWave, peak = 0.07 + Math.random() * 0.05, rise = 0.9 + Math.random() * 0.5, fall = 1.6 + Math.random() * 0.8;
+      const g = this.surfG.gain, f = this.surfLP.frequency;
+      g.setValueAtTime(0.004, t); g.linearRampToValueAtTime(peak, t + rise); g.exponentialRampToValueAtTime(0.004, t + rise + fall);
+      f.setValueAtTime(280, t); f.linearRampToValueAtTime(620 + Math.random() * 200, t + rise); f.exponentialRampToValueAtTime(260, t + rise + fall);
+      this.nextWave = t + 4 + Math.random();
+    }
+    if (this.nextGust < now) this.nextGust = now + 0.5;
+    while (this.nextGust < now + 1.5) {
+      const t = this.nextGust;
+      if (Math.random() < 0.6) {
+        const peak = 0.025 + Math.random() * 0.025, rise = 0.6 + Math.random() * 0.6, fall = 1.2 + Math.random() * 1.0;
+        const g = this.windG.gain, f = this.windBP.frequency;
+        g.setValueAtTime(0.003, t); g.linearRampToValueAtTime(peak, t + rise); g.exponentialRampToValueAtTime(0.003, t + rise + fall);
+        f.setValueAtTime(450, t); f.linearRampToValueAtTime(900 + Math.random() * 400, t + rise); f.exponentialRampToValueAtTime(420, t + rise + fall);
+      }
+      this.nextGust = t + 4 + Math.random();
+    }
   }
 
   /** Rain hiss, faded in and out by the weather. */
@@ -143,10 +167,10 @@ export class AudioEngine {
   }
 
   /** Warm brass foghorn for an ordinary boat caught in the light. */
-  hornOrdinary(big = false) {
-    if (!this.ctx || this.ctx.currentTime - this.lastHorn < 1.2) return;
+  hornOrdinary(big = false, k = 1, force = false) {
+    if (!this.ctx || (!force && this.ctx.currentTime - this.lastHorn < 1.2)) return;
     const c = this.ctx, t = c.currentTime; this.lastHorn = t;
-    const base = big ? 73.4 : 98;
+    const base = (big ? 73.4 : 98) * k;
     const out = c.createGain(); this.env(out, t, 0.25, 0.09, 1.6);
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = big ? 380 : 520;
     f.connect(out).connect(this.master);
@@ -157,6 +181,109 @@ export class AudioEngine {
       const g = c.createGain(); g.gain.value = i === 2 ? 0.2 : 0.5;
       o.connect(g).connect(f); o.start(t); o.stop(t + 2);
     });
+  }
+
+  /**
+   * Each kind of craft answers the light in its own way, with a little
+   * randomness so no two answers match: a pole knocked on the logs, a paddle
+   * rapped on the gunwale, a dory man's tin horn, a conch, a bosun's whistle,
+   * a brass mouth horn, a cranked foghorn or the packet's steam whistle.
+   */
+  craftCall(type) {
+    if (!this.ctx || this.ctx.currentTime - this.lastHorn < 1.0) return;
+    this.lastHorn = this.ctx.currentTime;
+    const r = (a, b) => a + Math.random() * (b - a);
+    const two = Math.random() < 0.4;
+    switch (type) {
+      case 'raft': this.woodKnock(r(150, 200), Math.random() < 0.5 ? 2 : 3, r(0.16, 0.24)); break;
+      case 'canoe': this.woodKnock(r(330, 420), 2, r(0.11, 0.15)); break;
+      case 'dory': this.tinHorn(r(300, 340), r(0.6, 0.9)); if (two) this.tinHorn(r(300, 340), r(0.4, 0.6), 0.95); break;
+      case 'punt': this.tinHorn(r(250, 285), r(0.5, 0.8)); break;
+      case 'spritpunt': this.tinHorn(r(280, 310), 0.35); this.tinHorn(r(360, 390), r(0.5, 0.7), 0.42); break;
+      case 'gig': this.whistle(r(1900, 2200), two); break;
+      case 'skiff': this.conch(r(190, 230), r(0.9, 1.3)); break;
+      case 'sailboat': this.hornOrdinary(false, r(0.94, 1.06), true); if (two) setTimeout(() => this.hornOrdinary(false, r(0.94, 1.06), true), 1300); break;
+      case 'schooner': this.hornOrdinary(true, r(0.95, 1.04), true); break;
+      case 'packet': this.steamWhistle(r(0.96, 1.04), two); break;
+      default: this.hornOrdinary(false, r(0.95, 1.05), true);
+    }
+  }
+
+  woodKnock(f, n, gap) {
+    const c = this.ctx, t0 = c.currentTime;
+    for (let i = 0; i < n; i++) {
+      const t = t0 + i * gap * (0.9 + Math.random() * 0.2);
+      const o = c.createOscillator(); o.type = 'triangle';
+      o.frequency.setValueAtTime(f * (1 + Math.random() * 0.06), t); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.08);
+      const g = c.createGain(); this.env(g, t, 0.002, 0.11, 0.12);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.2);
+      const src = c.createBufferSource(); src.buffer = this._knock ||= this.noiseBuffer(0.05);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 4; bp.Q.value = 3;
+      const kg = c.createGain(); this.env(kg, t, 0.001, 0.05, 0.03);
+      src.connect(bp).connect(kg).connect(this.master); src.start(t);
+    }
+  }
+
+  /** A fisherman's tin horn: thin, reedy, a little wobbly. */
+  tinHorn(f, dur, delay = 0) {
+    const c = this.ctx, t = c.currentTime + delay;
+    const out = c.createGain(); this.env(out, t, 0.06, 0.05, dur);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 3; bp.Q.value = 1.2;
+    bp.connect(out).connect(this.master);
+    const o = c.createOscillator(); o.type = 'square';
+    o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
+    o.frequency.linearRampToValueAtTime(f * 0.95, t + dur);
+    const wob = c.createOscillator(); wob.frequency.value = 5 + Math.random() * 2;
+    const wa = c.createGain(); wa.gain.value = f * 0.012; wob.connect(wa).connect(o.frequency);
+    o.connect(bp); o.start(t); wob.start(t); o.stop(t + dur + 0.2); wob.stop(t + dur + 0.2);
+  }
+
+  /** A conch blown from a trap skiff: round, breathy, bending up into the note. */
+  conch(f, dur) {
+    const c = this.ctx, t = c.currentTime;
+    const out = c.createGain(); this.env(out, t, 0.18, 0.09, dur);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = f * 5;
+    lp.connect(out).connect(this.master);
+    [[1, 'triangle', 0.6], [2, 'sine', 0.25], [3, 'sine', 0.08]].forEach(([m, ty, gv]) => {
+      const o = c.createOscillator(); o.type = ty;
+      o.frequency.setValueAtTime(f * m * 0.9, t); o.frequency.exponentialRampToValueAtTime(f * m, t + 0.2);
+      o.frequency.linearRampToValueAtTime(f * m * 0.97, t + dur);
+      const g = c.createGain(); g.gain.value = gv; o.connect(g).connect(lp); o.start(t); o.stop(t + dur + 0.3);
+    });
+    const n = c.createBufferSource(); n.buffer = this.noiseBuffer(dur + 0.3);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 4; bp.Q.value = 2;
+    const ng = c.createGain(); ng.gain.value = 0.15; n.connect(bp).connect(ng).connect(lp); n.start(t);
+  }
+
+  /** The gig's coxswain on a bosun's call: a rise, a hold, sometimes a trill. */
+  whistle(f, trill) {
+    const c = this.ctx, t = c.currentTime, dur = trill ? 0.9 : 0.6;
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(f * 0.8, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.12);
+    if (trill) { const tr = c.createOscillator(); tr.frequency.value = 14; const ta = c.createGain(); ta.gain.setValueAtTime(0, t); ta.gain.setValueAtTime(f * 0.06, t + 0.4); tr.connect(ta).connect(o.frequency); tr.start(t); tr.stop(t + dur + 0.1); }
+    o.frequency.setValueAtTime(f, t + dur - 0.1); o.frequency.exponentialRampToValueAtTime(f * 0.85, t + dur);
+    const g = c.createGain(); this.env(g, t, 0.04, 0.03, dur);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.1);
+  }
+
+  /** The mail packet's steam whistle: a chord, with a hiss of steam. */
+  steamWhistle(k, twice) {
+    const c = this.ctx;
+    const blast = (delay, dur) => {
+      const t = c.currentTime + delay;
+      const out = c.createGain(); this.env(out, t, 0.12, 0.06, dur);
+      out.connect(this.master);
+      [311, 370, 466].forEach((fq) => {
+        const o = c.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(fq * k * 0.96, t); o.frequency.linearRampToValueAtTime(fq * k, t + 0.15);
+        o.connect(out); o.start(t); o.stop(t + dur + 0.2);
+      });
+      const n = c.createBufferSource(); n.buffer = this.noiseBuffer(dur + 0.2);
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3000;
+      const ng = c.createGain(); ng.gain.value = 0.25; n.connect(hp).connect(ng).connect(out); n.start(t);
+    };
+    blast(0, twice ? 0.7 : 1.4);
+    if (twice) blast(1.0, 1.2);
   }
 
   /** Detuned, hollow horn for strange visitors. */
@@ -201,12 +328,12 @@ export class AudioEngine {
    */
   shipsBell(lit = false) {
     if (!this.ctx) return;
-    const strike = (delay) => {
+    const f = 523 * (0.97 + Math.random() * 0.06);
+    const strike = (delay, v = 1) => {
       const c = this.ctx, t = c.currentTime + delay;
-      const f = 523;
       [[0.5, 0.012, 3.2], [1, 0.03, 2.6], [1.19, 0.012, 1.8], [1.5, 0.01, 1.5], [2.0, 0.014, 1.2], [2.74, 0.006, 0.7]].forEach(([m, g0, dec]) => {
         const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f * m;
-        const g = c.createGain(); this.env(g, t, 0.003, g0, dec);
+        const g = c.createGain(); this.env(g, t, 0.003, g0 * v, dec);
         o.connect(g).connect(this.master); o.start(t); o.stop(t + dec + 0.1);
       });
       // the clapper's knock
@@ -215,8 +342,8 @@ export class AudioEngine {
       const kg = c.createGain(); this.env(kg, t, 0.001, 0.02, 0.04);
       src.connect(bp).connect(kg).connect(this.master); src.start(t);
     };
-    strike(0);
-    if (lit) strike(0.32);
+    strike(0, 0.8 + Math.random() * 0.3);
+    if (lit) strike(0.28 + Math.random() * 0.1, 0.7 + Math.random() * 0.3);
   }
 
   /**

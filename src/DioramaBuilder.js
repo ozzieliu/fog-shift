@@ -48,15 +48,30 @@ function vnoise(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-/** Peninsula: distance-from-axis field, positive inside. */
+/** Where a raw point sits along Haar Head: t (0 neck .. 1 point), d from the axis, side (-1 = east). */
+function penCoords(x, z) {
+  const abx = PEN_B.x - PEN_A.x, abz = PEN_B.y - PEN_A.y, L2 = abx * abx + abz * abz;
+  const t = Math.max(0, Math.min(1, ((x - PEN_A.x) * abx + (z - PEN_A.y) * abz) / L2));
+  const px = PEN_A.x + abx * t, pz = PEN_A.y + abz * t;
+  const side = Math.sign(abx * (z - PEN_A.y) - abz * (x - PEN_A.x)) || 1;
+  return { t, d: Math.hypot(x - px, z - pz), side };
+}
+/** 0..1: the sand beach on Haar Head's east shore, facing the harbour. */
+function beachMask(x, z) {
+  const { t, side } = penCoords(x, z);
+  if (side > 0) return 0;
+  return THREE.MathUtils.smoothstep(t, 0.08, 0.2) * (1 - THREE.MathUtils.smoothstep(t, 0.42, 0.56));
+}
+
+/** Peninsula: distance-from-axis field, positive inside. Ragged rocky edges, one beach. */
 function peninsulaField(x, z) {
-  const ab = PEN_B.clone().sub(PEN_A);
-  const t = Math.max(0, Math.min(1, ((x - PEN_A.x) * ab.x + (z - PEN_A.y) * ab.y) / ab.lengthSq()));
-  const px = PEN_A.x + ab.x * t, pz = PEN_A.y + ab.y * t;
-  const d = Math.hypot(x - px, z - pz);
+  const { t, d } = penCoords(x, z);
   // Narrow neck in the middle, a rounded head at the point
   const width = 2.3 - 0.9 * Math.sin(t * Math.PI) + 0.9 * Math.max(0, t - 0.75) * 4;
-  return width - d + (vnoise(x * 1.3, z * 1.3) - 0.5) * 0.7;
+  const beach = beachMask(x, z);
+  // Two octaves of noise give coves, knuckles and spurs; the beach is a smooth sweep
+  const rough = (vnoise(x * 1.3, z * 1.3) - 0.5) * 1.05 + (vnoise(x * 2.5 + 11, z * 2.5) - 0.5) * 0.55;
+  return width + beach * 1.5 - d + rough * (1 - beach * 0.85);
 }
 
 /** Positive = metres inland from the waterline (world coordinates). */
@@ -90,6 +105,14 @@ function heightRaw(x, z) {
   // Raise the point a little for the tower
   const tip = Math.exp(-((x - PEN_B.x) ** 2 + (z - PEN_B.y) ** 2) / 6);
   h += tip * 0.7;
+  // Haar Head: craggy and knuckled, except the beach, which shelves gently into the sea
+  const pen = THREE.MathUtils.smoothstep(peninsulaField(x, z) - (z - coastZ(x)), -0.5, 0.5);
+  if (pen > 0) {
+    const crag = (vnoise(x * 2.3 + 5, z * 2.3) - 0.5) * 0.9 + Math.max(0, vnoise(x * 4.1, z * 4.1 + 3) - 0.6) * 1.6;
+    const beach = beachMask(x, z);
+    h += crag * pen * (1 - tip) * (1 - beach);
+    h = THREE.MathUtils.lerp(h, Math.min(h, 0.12 + s * 0.22), beach * pen);
+  }
   return h;
 }
 
@@ -197,7 +220,7 @@ export class DioramaBuilder {
 
   // ----- land ----------------------------------------------------------------
   buildTerrain() {
-    const W = 110, D = 90, SX = 150, SZ = 124;
+    const W = 110, D = 90, SX = 220, SZ = 180;
     const geo = new THREE.PlaneGeometry(W, D, SX, SZ);
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, 14);
@@ -206,6 +229,8 @@ export class DioramaBuilder {
     const c = new THREE.Color();
     const grass = new THREE.Color(0x5a6b40), heath = new THREE.Color(0x6a4f63);
     const rock = new THREE.Color(0x5d5c5a), sand = new THREE.Color(0x8c7f68), bed = new THREE.Color(0x2a3a40);
+    const beachSand = new THREE.Color(0xc4b28c);
+    const onHead = (x, z) => { const r = MIRROR * x; return peninsulaField(r, z) > z - coastZ(r) + 0.3; };
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const h = heightAt(x, z);
@@ -213,9 +238,10 @@ export class DioramaBuilder {
       // slope estimate
       const hx = heightAt(x + 0.4, z) - h, hz = heightAt(x, z + 0.4) - h;
       const slope = Math.hypot(hx, hz) / 0.4;
+      const bm = beachMask(MIRROR * x, z);
       if (h < -0.15) c.copy(bed);
-      else if (h < 0.35) c.copy(sand);
-      else if (slope > 1.1) c.copy(rock);
+      else if (h < 0.35 || (bm > 0.4 && h < 0.75)) c.copy(bm > 0.4 ? beachSand : sand);
+      else if (slope > (onHead(x, z) ? 0.75 : 1.1)) c.copy(rock);
       else {
         c.copy(grass);
         const n = vnoise(x * 0.35 + 7, z * 0.35);
@@ -241,6 +267,30 @@ export class DioramaBuilder {
       m.scale.set(r, h, r * 0.9); m.position.set(MIRROR * x, h * 0.15, z); m.rotation.y = x;
       m.castShadow = true; this.scene.add(m);
     });
+
+    // Boulders and knuckles of rock along Haar Head's shore (none on the beach)
+    const bould = new THREE.MeshStandardMaterial({ color: 0x55534f, roughness: 0.95, flatShading: true });
+    const bg = new THREE.DodecahedronGeometry(1, 0);
+    let placed = 0;
+    for (let i = 0; i < 900 && placed < 42; i++) {
+      const t = hash2(i, 41), side = hash2(i, 43) < 0.5 ? -1 : 1;
+      const rx = PEN_A.x + (PEN_B.x - PEN_A.x) * t, rz = PEN_A.y + (PEN_B.y - PEN_A.y) * t;
+      const nx = 16.2 / 16.26, nz = 1.4 / 16.26; // unit normal to the axis
+      const dd = 0.6 + hash2(i, 47) * 3.2;
+      const x = rx + side * nx * dd, z = rz + side * nz * dd;
+      const f = landFieldRaw(x, z);
+      if (f < -0.35 || f > 0.9 || beachMask(x, z) > 0.05) continue;
+      if (Math.hypot(x - PEN_B.x, z - PEN_B.y) < 2.2) continue;
+      const r = 0.18 + hash2(i, 53) * 0.32;
+      const m = new THREE.Mesh(bg, bould);
+      const wx = MIRROR * x;
+      m.scale.set(r * (1 + hash2(i, 59) * 0.6), r * (0.6 + hash2(i, 61) * 0.6), r);
+      m.rotation.set(hash2(i, 67) * 3, hash2(i, 71) * 6, hash2(i, 73) * 3);
+      m.position.set(wx, Math.max(-0.1, heightAt(wx, z)) + r * 0.1, z);
+      m.castShadow = true; m.receiveShadow = true;
+      this.scene.add(m);
+      placed++;
+    }
   }
 
   // ----- sea -----------------------------------------------------------------
@@ -318,16 +368,55 @@ export class DioramaBuilder {
     this.lampCore.position.y = H + 0.6; g.add(this.lampCore);
     this.lampWorld = new THREE.Vector3(x, base - 0.1 + H + 0.6, z);
 
-    // Keeper's dwelling attached on the landward side
+    // Door at the foot, facing the path, under a little stone porch
+    const dA = 2.1; // radians round the tower (0 = +x, pi/2 = +z toward the camera)
+    const rAt = (y) => 0.95 - (0.95 - 0.62) * (y / H);
+    const onTower = (obj, ang, y, out = 0.01) => {
+      const r = rAt(y) + out;
+      obj.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      obj.rotation.y = Math.PI / 2 - ang;
+      g.add(obj);
+      return obj;
+    };
+    const porch = box(0.5, 0.62, 0.3, M.stone); onTower(porch, dA, 0.31 + 0.1, 0.06);
+    const pRoof = this.gableRoof(0.6, 0.22, 0.36, M.red); onTower(pRoof, dA, 0.72 + 0.1, 0.06);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshStandardMaterial({ color: 0x5a2a20, roughness: 0.8 }));
+    onTower(door, dA, 0.33 + 0.1, 0.22);
+    const step = box(0.42, 0.08, 0.2, M.stone); onTower(step, dA, 0.04 + 0.1, 0.3);
+    // Small windows climbing the tower in a spiral, as the stair inside turns
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x2a2622, emissive: 0xffa040, emissiveIntensity: 0.35, roughness: 0.6 });
+    this.towerWinMat = winMat;
+    [[1.55, 0.2], [2.6, 0.32], [1.15, 0.47], [2.25, 0.62], [1.7, 0.8]].forEach(([ang, f]) => {
+      const y = H * f;
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.24), winMat); onTower(w, ang, y, 0.012);
+      const sill = box(0.2, 0.03, 0.05, M.stone); onTower(sill, ang, y - 0.14, 0.03);
+    });
+    // Brackets under the gallery
+    for (let i = 0; i < 10; i++) {
+      const br = box(0.06, 0.22, 0.14, M.iron); onTower(br, (i / 10) * Math.PI * 2, H - 0.1, 0.04);
+    }
+
+    // Keeper's dwelling, built against the tower with a short covered passage
+    const hAng = 0.75, hDist = 1.75;
+    const hx = x + Math.cos(hAng) * hDist, hz = z + Math.sin(hAng) * hDist;
     const house = new THREE.Group();
-    house.position.set(x + 1.4, heightAt(x + 1.4, z + 1.6), z + 1.6);
-    house.rotation.y = -0.35;
-    const body = box(1.6, 1.0, 1.2, M.white); body.position.y = 0.5; house.add(body);
-    const roof = this.gableRoof(1.75, 0.7, 1.35, M.red); roof.position.y = 1.0; house.add(roof);
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.3), M.window);
-    win.position.set(-0.4, 0.55, 0.61); house.add(win);
-    const win2 = win.clone(); win2.position.x = 0.35; house.add(win2);
+    house.position.set(hx, Math.min(heightAt(hx, hz), base) - 0.05, hz);
+    house.rotation.y = Math.PI / 2 - hAng; // gable end toward the tower
+    const body = box(1.2, 1.0, 1.5, M.white); body.position.y = 0.5; house.add(body);
+    const roof = this.gableRoof(1.35, 0.7, 1.65, M.red); roof.position.y = 1.0; house.add(roof);
+    const chim = box(0.18, 0.5, 0.18, M.stone); chim.position.set(0.3, 1.45, 0.45); house.add(chim);
+    for (const zz of [-0.35, 0.35]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), M.window);
+      win.position.set(0.61, 0.55, zz); win.rotation.y = Math.PI / 2; house.add(win);
+      const w2 = win.clone(); w2.position.x = -0.61; w2.rotation.y = -Math.PI / 2; house.add(w2);
+    }
+    const hDoor = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.5), door.material);
+    hDoor.position.set(0, 0.27, 0.76); house.add(hDoor);
+    // passage from the tower to the gable end
+    const pass = box(0.55, 0.7, 0.6, M.white); pass.position.set(0, 0.35, -0.95); house.add(pass);
+    const passRoof = this.gableRoof(0.65, 0.22, 0.6, M.red); passRoof.rotation.y = Math.PI / 2; passRoof.position.set(0, 0.7, -0.95); house.add(passRoof);
     this.scene.add(house);
+    this.keeperHouse = house;
 
     // Fog bell frame, hidden until the bell is hung
     this.bellFrame = new THREE.Group();
@@ -497,30 +586,18 @@ export class DioramaBuilder {
     const prop = (key, test, obj) => { obj.visible = false; this.props.push({ key, test, obj }); return obj; };
     const tar = new THREE.MeshStandardMaterial({ color: 0x2e2a26, roughness: 0.9, flatShading: true });
 
-    // Lighthouse: a steam vent from the gear house (gear), a clock face (clockwork)
+    // Lighthouse: a steam vent from the keeper's house (gear)
     const { x: lx, z: lz } = WORLD.lighthouse;
     const ly = heightAt(lx, lz) - 0.1;
     const vent = new THREE.Group();
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), M.iron); pipe.position.y = 0.45; vent.add(pipe);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.12, 6), M.iron); cap.position.y = 0.92; vent.add(cap);
-    vent.position.set(lx + 2.0, heightAt(lx + 1.4, lz + 1.6) + 1.2, lz + 1.4);
+    const kh = this.keeperHouse;
+    vent.position.set(kh.position.x - 0.35, kh.position.y + 1.05, kh.position.z + 0.1);
     this.scene.add(vent);
     prop('vent', (l) => l.gear >= 1, vent);
     this.steamAt = new THREE.Vector3(vent.position.x, vent.position.y + 1.0, vent.position.z);
 
-    const clock = new THREE.Group();
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.34, 18), new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.6, emissive: 0x403020, emissiveIntensity: 0.4 }));
-    clock.add(face);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 5, 18), M.iron); clock.add(rim);
-    const handMat = new THREE.MeshBasicMaterial({ color: 0x1d1b18 });
-    this.hourHand = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 0.17), handMat); this.hourHand.geometry.translate(0, 0.08, 0); this.hourHand.position.z = 0.01;
-    this.minHand = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.26), handMat); this.minHand.geometry.translate(0, 0.12, 0); this.minHand.position.z = 0.012;
-    clock.add(this.hourHand, this.minHand);
-    const H = WORLD.lanternHeight - 1.4;
-    clock.position.set(lx, ly + H * 0.5, lz + 0.84);
-    clock.rotation.x = -0.05;
-    this.scene.add(clock);
-    prop('clockface', (l) => l.clock >= 1, clock);
 
     // Church: a lookout gallery under the spire (long glass)
     const look = new THREE.Group();
@@ -632,7 +709,9 @@ export class DioramaBuilder {
       const s = new THREE.Sprite(mat);
       const w = 14 + hash2(i, 1) * 16;
       s.scale.set(w, w * 0.28, 1);
-      s.position.set(-40 + hash2(i, 2) * 80, 0.9 + hash2(i, 4) * 1.6, -42 + hash2(i, 5) * 44);
+      const overLand = i >= 13; // the last few roll in over the head and the town, in haar
+      s.position.set(-40 + hash2(i, 2) * 80, overLand ? 3.2 + hash2(i, 4) * 1.4 : 0.9 + hash2(i, 4) * 1.6, overLand ? 2 + hash2(i, 5) * 16 : -42 + hash2(i, 5) * 44);
+      s.userData.overLand = overLand; s.userData.baseOp = 0.16;
       s.userData.speed = 0.25 + hash2(i, 6) * 0.35;
       this.scene.add(s);
       this.fogBanks.push(s);
@@ -642,11 +721,35 @@ export class DioramaBuilder {
   /**
    * Low, slow ground mist over the water: a soft painterly layer of drifting
    * noise. It veils boats a little, never hides them, and thickens in haar.
+   * A second, higher layer rolls over the land in thick haar, veiling Haar
+   * Head and the town. The beam parts both: the mist thins inside the cone
+   * and closes again slowly behind it.
    */
   buildMist() {
-    const mat = new THREE.ShaderMaterial({
+    const N = 8;
+    // Shared beam uniforms (the same objects in both materials)
+    this.beamU = {
+      uBeamO: { value: new THREE.Vector2(WORLD.lighthouse.x, WORLD.lighthouse.z) },
+      uBeamHW: { value: 0.2 }, uBeamReach: { value: 14 },
+      uClearA: { value: new Array(N).fill(0) }, uClearS: { value: new Array(N).fill(0) },
+    };
+    this.clearings = []; this.clearT = 0;
+    // Where the land is, baked once (soft), so the high layer sits mostly over land
+    const TW = 128, TH = 128, X0 = -55, X1 = 55, Z0 = -30, Z1 = 50;
+    const data = new Uint8Array(TW * TH * 4);
+    for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) {
+      const x = X0 + (i + 0.5) / TW * (X1 - X0), z = Z0 + (j + 0.5) / TH * (Z1 - Z0);
+      const v = THREE.MathUtils.smoothstep(landField(x, z), -2.5, 1.0);
+      data[(j * TW + i) * 4] = v * 255; data[(j * TW + i) * 4 + 3] = 255;
+    }
+    const landTex = new THREE.DataTexture(data, TW, TH); landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
+
+    const make = (high) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uDensity: { value: 1 }, uColor: { value: new THREE.Color(0xc6ccd6) } }]),
+      uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+        uTime: { value: 0 }, uDensity: { value: high ? 0 : 1 }, uColor: { value: new THREE.Color(high ? 0xbfc5cf : 0xc6ccd6) },
+        uLand: { value: landTex }, uLandBox: { value: new THREE.Vector4(X0, Z0, X1 - X0, Z1 - Z0) },
+      }]), this.beamU),
       vertexShader: `
         varying vec2 vW;
         #include <fog_pars_vertex>
@@ -659,6 +762,9 @@ export class DioramaBuilder {
         }`,
       fragmentShader: `
         uniform float uTime; uniform float uDensity; uniform vec3 uColor;
+        uniform sampler2D uLand; uniform vec4 uLandBox;
+        uniform vec2 uBeamO; uniform float uBeamHW; uniform float uBeamReach;
+        uniform float uClearA[${N}]; uniform float uClearS[${N}];
         varying vec2 vW;
         #include <fog_pars_fragment>
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -666,19 +772,66 @@ export class DioramaBuilder {
           return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
         float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
         void main() {
-          vec2 p = vW * 0.07 + vec2(uTime * 0.012, uTime * 0.004);
+          vec2 p = vW * ${high ? '0.05' : '0.07'} + vec2(uTime * 0.012, uTime * 0.004);
           float m = fbm(p + fbm(p * 1.7 - uTime * 0.01));
-          float a = smoothstep(0.42, 0.85, m) * 0.2 * uDensity;
+          ${high
+            ? `float land = texture2D(uLand, (vW - uLandBox.xy) / uLandBox.zw).r;
+               float a = smoothstep(0.3, 0.8, m) * 0.72 * uDensity * (0.25 + 0.75 * land);`
+            : `float a = smoothstep(0.42, 0.85, m) * 0.2 * uDensity;`}
+          // The beam parts the haar: clear inside the cone, closing up again behind it
+          vec2 r = vW - uBeamO; float d = length(r); float ang = atan(r.y, r.x);
+          float reachM = 1.0 - smoothstep(uBeamReach * 0.85, uBeamReach * 1.2, d);
+          float clear = 0.0;
+          for (int i = 0; i < ${N}; i++) {
+            float da = abs(mod(ang - uClearA[i] + 3.14159265, 6.2831853) - 3.14159265);
+            clear = max(clear, (1.0 - smoothstep(uBeamHW * 0.7, uBeamHW * 1.9, da)) * uClearS[i]);
+          }
+          a *= 1.0 - 0.85 * clear * reachM * smoothstep(0.6, 2.5, d);
           gl_FragColor = vec4(uColor, a);
           #include <fog_fragment>
         }`,
     });
-    const mist = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), mat);
+    const mist = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), make(false));
     mist.rotation.x = -Math.PI / 2;
     mist.position.set(0, 0.55, -16);
     mist.renderOrder = 2;
     this.scene.add(mist);
     this.mist = mist;
+    const haar = new THREE.Mesh(new THREE.PlaneGeometry(130, 90), make(true));
+    haar.rotation.x = -Math.PI / 2;
+    haar.position.set(0, 3.1, 8);
+    haar.renderOrder = 3;
+    this.scene.add(haar);
+    this.haarVeil = haar;
+  }
+
+  /** How clear the beam has made the haar at a world point (0..1). */
+  clearAt(x, z) {
+    const u = this.beamU, o = u.uBeamO.value;
+    const dx = x - o.x, dz = z - o.y, d = Math.hypot(dx, dz);
+    if (d > u.uBeamReach.value * 1.2 || d < 0.6) return 0;
+    const ang = Math.atan2(dz, dx), hw = u.uBeamHW.value;
+    let c = 0;
+    for (let i = 0; i < u.uClearA.value.length; i++) {
+      let da = Math.abs(ang - u.uClearA.value[i]); da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+      c = Math.max(c, (1 - THREE.MathUtils.smoothstep(da, hw * 0.7, hw * 1.9)) * u.uClearS.value[i]);
+    }
+    return c * (1 - THREE.MathUtils.smoothstep(d, u.uBeamReach.value * 0.85, u.uBeamReach.value * 1.2));
+  }
+
+  /** Feed the beam in each frame; the haar opens where it points and closes behind. */
+  setBeam(origin, angle, halfW, reach, dt) {
+    const u = this.beamU;
+    u.uBeamO.value.set(origin.x, origin.z); u.uBeamHW.value = halfW; u.uBeamReach.value = reach;
+    const C = this.clearings;
+    for (const c of C) c.s -= dt / 2.4;
+    this.clearT -= dt;
+    if (this.clearT <= 0 || !C.length) { this.clearT = 0.3; C.push({ a: angle, s: 1 }); }
+    else { C[C.length - 1].a = angle; C[C.length - 1].s = 1; } // newest follows the beam
+    while (C.length > u.uClearA.value.length || (C.length && C[0].s <= 0)) C.shift();
+    for (let i = 0; i < u.uClearA.value.length; i++) {
+      const c = C[i]; u.uClearA.value[i] = c ? c.a : 0; u.uClearS.value[i] = c ? Math.max(0, c.s) : 0;
+    }
   }
 
   /** Thicken the haar as the mystery deepens (0..1). */
@@ -695,6 +848,10 @@ export class DioramaBuilder {
     for (const s of this.fogBanks) {
       s.position.x += s.userData.speed * dt;
       if (s.position.x > 45) s.position.x = -45;
+      // parted by the beam, closing again as it moves on
+      const c = this.clearAt(s.position.x, s.position.z);
+      s.userData.clear = (s.userData.clear || 0) + (c - (s.userData.clear || 0)) * Math.min(1, dt * 3);
+      s.material.opacity = (s.userData.overLand ? this.haarBank || 0 : s.userData.baseOp) * (1 - 0.8 * s.userData.clear);
     }
     // Oil lamps in the windows: more houses light up as boats come in tonight
     let litN = 0;
@@ -711,10 +868,6 @@ export class DioramaBuilder {
     for (let i = 0; i < this.trees.length; i++) {
       const tr = this.trees[i];
       tr.rotation.z = (Math.sin(t * (0.7 + w * 0.6) + i * 0.37) * 0.025 + 0.01) * (0.4 + w * 1.6);
-    }
-    if (this.minHand) {
-      this.minHand.rotation.z = -t * 0.1;
-      this.hourHand.rotation.z = -t * 0.1 / 12 - 1.2;
     }
     this.pierLight.intensity = 6 + Math.sin(t * 5.3) * 0.5;
     if (this.bellFrame.visible) this.bell.rotation.z = Math.sin(t * 1.2) * 0.12;

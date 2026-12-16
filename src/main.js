@@ -14,7 +14,7 @@ import { BeamSystem } from './BeamSystem.js';
 import { ShipManager } from './ShipManager.js';
 import { ParticlePool, PopupPool } from './ParticlePool.js';
 import { UIController } from './UIController.js';
-import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD, VISIT_LINES, LETTER_SET_LINES, TOWN_NAMES, WEATHER } from './config.js';
+import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD, VISIT_LINES, LETTER_SET_LINES, TOWN_NAMES, WEATHER, CRAFT_CALLS } from './config.js';
 import { WeatherSystem } from './WeatherSystem.js';
 import { VisitorManager } from './VisitorManager.js';
 import { ParcelManager } from './ParcelManager.js';
@@ -80,7 +80,7 @@ function applyFog() {
   scene.fog.far = camDist * (1.75 - f * 0.35) * m.fogFar;
   // Light, see-through banks: they veil a boat, never blot it out
   const bank = Math.min(0.34, (0.09 + f * 0.12) * m.banks);
-  for (const s of diorama.fogBanks) s.material.opacity = bank;
+  for (const s of diorama.fogBanks) s.userData.baseOp = bank;
 }
 let weather = null; // created once the save is loaded
 window.addEventListener('resize', layout);
@@ -105,11 +105,19 @@ function visit(key, repeat = false) {
 let visitors = null;
 let lastChurchBell = -99;
 
+// Pick a phrase, never the same one twice running for the same moment
+const lastCall = {};
+function callFor(list, key) {
+  let p = list[Math.floor(Math.random() * list.length)];
+  if (p === lastCall[key] && list.length > 1) p = list[(list.indexOf(p) + 1) % list.length];
+  return (lastCall[key] = p);
+}
+
 const events = {
   firstLit(s) {
     if (s.kind === 'ordinary') {
-      popups.show(above(s), 'Making way', 'lit');
-      audio.hornOrdinary(s.def.size > 1.5);
+      popups.show(above(s), callFor(CRAFT_CALLS.lit[CRAFT_CALLS.how[s.type]] || CRAFT_CALLS.lit.oar, 'lit'), 'lit');
+      audio.craftCall(s.type);
       if (once('firstLit')) ui.notice('Lit, she makes for the cove at speed. Unlit, she creeps.', 5);
     } else if (s.kind === 'silent') {
       popups.show(above(s), 'Shown in the green light', 'note');
@@ -122,7 +130,7 @@ const events = {
       state.totals.silents++;
       state.markSeen(s.type);
       popups.show(above(s, 1.8), `+${s.def.curio} curiosities`, 'curio');
-      state.addLog(LOG.silent(state.timeText()));
+      state.remark('Schooner, no wake, in under the green light. Something left on the stage.', true);
       audio.curio();
       return;
     }
@@ -135,9 +143,9 @@ const events = {
     if (state.levels.bell > 0 && elapsed - lastChurchBell > 6) { lastChurchBell = elapsed; audio.churchBell(); }
     if (litShare > 0.25) state.totals.litBoats++;
     state.markSeen(s.type);
-    popups.show(above(s), `${UI.inSafe}. +${reward} coin`, 'coin');
+    popups.show(above(s), `${callFor(CRAFT_CALLS.in, 'in')}. +${reward} coin`, 'coin');
     audio.shipsBell(litShare > 0.25);
-    state.addLog((litShare > 0.25 ? LOG.inLit : LOG.in)(state.timeText(), s.def.name));
+    state.tally(s.type);
     if (state.totals.boats === 3) say('firstIn');
     if (state.totals.boats === 9) say('nineBoats');
     if (s.type === 'packet') say('firstPacket');
@@ -150,16 +158,16 @@ const events = {
     const reward = Math.max(1, Math.round(s.def.reward * 0.6 * (1 + litShare) * state.wx.reward));
     state.addCoins(reward);
     visit('firstOut');
-    popups.show(above(s), `Clear of the point. +${reward} coin`, 'coin');
+    popups.show(above(s), `${callFor(CRAFT_CALLS.out, 'out')}. +${reward} coin`, 'coin');
     audio.ropeKnot();
-    state.addLog(`${state.timeText()}. ${s.def.name} out past the point${litShare > 0.25 ? ', under the light' : ''}.`);
+    state.tally(s.type);
   },
   tokenLit(s) {
     state.addCurios(s.def.curio);
     state.totals.tokens++;
     state.markSeen('redpunt');
     popups.show(above(s), `+${s.def.curio} curiosity`, 'curio');
-    state.addLog(LOG.token(state.timeText()));
+    state.remark('Red punt off the point. Lit her. Not there.', true);
     audio.vanish();
     particles.wisps(s.pos.x, s.pos.z, 50, [0.85, 0.78, 0.72]);
     if (state.totals.tokens === 1) { say('firstToken'); ui.notice('Entered in the log: one curiosity. The lens can be ground to show more.', 6); }
@@ -168,13 +176,13 @@ const events = {
   silentAmber(s) {
     popups.show(above(s, 2), UI.passesThrough, 'note');
     if (once('silentAmberLog')) {
-      state.addLog(LOG.silentAmber(state.timeText()));
+      state.remark('Schooner, no wake. Light went through her.', true);
       say('firstSilent');
       if (state.lensTier === 0) ui.notice('Notice. Amber light does not show every vessel.', 6);
     }
   },
   vanished(s, why) {
-    if (s.kind === 'silent' && why === 'gone') state.addLog(LOG.silentGone(state.timeText()));
+    if (s.kind === 'silent' && why === 'gone') state.remark('Schooner, no wake. Did not come in.', true);
   },
 };
 
@@ -196,7 +204,7 @@ function openParcel(i) {
   if (roll < o.odd && state.totals.boats >= 6) {
     state.addCurios(1);
     popups.show(pos, '+1 curiosity', 'curio');
-    state.addLog(PARCEL_ODD[Math.floor(Math.random() * PARCEL_ODD.length)](t));
+    state.remark(PARCEL_ODD[Math.floor(Math.random() * PARCEL_ODD.length)], true);
     audio.curio();
   } else if (roll < o.odd + o.letter && letters.length) {
     const l = letters[Math.floor(Math.random() * letters.length)];
@@ -205,7 +213,7 @@ function openParcel(i) {
     state.addCoins(c);
     popups.show(pos, `A letter. +${c} coin`, 'coin');
     ui.say({ who: l.who, text: l.text });
-    state.addLog(`${t}. Parcel in the square. A letter, from ${TOWN_NAMES[l.who]}. Kept with the others.`);
+    state.remark(`Parcel. Letter from ${TOWN_NAMES[l.who]}.`, false, { who: l.who, text: l.text });
     visit('firstLetter');
     // All four from one hand: they come down to the square in person
     if (PARCEL_LETTERS.filter((x) => x.who === l.who).every((x) => state.flags['letter_' + x.id]) && once('letterset_' + l.who)) {
@@ -217,7 +225,7 @@ function openParcel(i) {
     const c = Math.max(12, Math.round(state.avgReward() * (6 + Math.random() * 5)));
     state.addCoins(c);
     popups.show(pos, `Parcel. +${c} coin`, 'coin');
-    state.addLog(`${t}. Parcel in the square. Coin, wrapped in oilcloth. ${c} of it.`);
+    state.remark(`Parcel. Coin, ${c}.`);
   }
   saves.save();
 }
@@ -226,8 +234,8 @@ function openParcel(i) {
 // Upgrades
 // ---------------------------------------------------------------------------
 const UPGRADE_LOG = {
-  gear: 'Greased the turning gear', wick: 'Trimmed the wick', clock: 'Fitted the clockwork',
-  harbour: 'Raised a berth at the stage', lens: 'Ground the lens', bell: 'Hung the fog bell higher', glass: 'Fitted the long glass',
+  gear: 'Gear greased.', wick: 'Wick trimmed.', clock: 'Clockwork fitted.',
+  harbour: 'Berth raised.', lens: 'Lens ground.', bell: 'Fog bell hung higher.', glass: 'Long glass fitted.',
 };
 const popping = [];
 function syncTown(animate) {
@@ -248,10 +256,10 @@ const ui = new UIController(state, {
     audio.purchase();
     const l = state.levels[id];
     let text = UPGRADE_LOG[id];
-    if (id === 'clock' && l > 1) text = 'Hung heavier weights on the clockwork';
-    if (id === 'bell' && l === 1) text = 'Hung a fog bell by the tower';
-    if (id === 'lens') text = l === 1 ? 'Ground the lens to sea-glass. Two beams now' : 'Ground the lens again. Heather, three beams';
-    state.addLog(LOG.upgrade(state.timeText(), text));
+    if (id === 'clock' && l > 1) text = 'Heavier weights hung.';
+    if (id === 'bell' && l === 1) text = 'Fog bell hung.';
+    if (id === 'lens') text = l === 1 ? 'Lens ground. Sea-glass.' : 'Lens ground. Heather.';
+    state.remark(text);
     if (id === 'wick' && l === 1) say('wick');
     if (id === 'clock') state.wind();
     if (id === 'clock' && l === 1) { say('clockwork'); ui.notice(`The clockwork turns the lamp when you leave it be. It runs ${Math.round(state.clockRun() / 60)} minutes a winding. ${usedTouch ? 'Tap' : 'Click'} it to wind.`, 7); }
@@ -271,7 +279,7 @@ const ui = new UIController(state, {
     const wasDown = !state.clockRunning;
     state.wind();
     audio.windClock();
-    if (wasDown) state.addLog(`${state.timeText()}. Wound the clock.`);
+    if (wasDown) state.remark('Clock wound.');
     saves.save();
   },
   toggleMute() {
@@ -284,7 +292,7 @@ const ui = new UIController(state, {
 
 state.on((type) => {
   if (type === 'phase') {
-    state.addLog(LOG.grew(state.timeText()));
+    state.remark('Lamps lit past the store. A town now.');
     ui.notice(UI.townGrew, 5);
     say('phase2');
   }
@@ -337,7 +345,7 @@ const savedAt = saves.load();
 parcels = new ParcelManager(scene, state, camera);
 weather = new WeatherSystem(scene, state, (kind) => {
   const def = WEATHER.kinds[kind];
-  state.addLog(`${state.timeText()}. ${WEATHER_LOG[kind]}`);
+  state.noteWeather(def.name);
   ui.setWeather(kind, true);
   ui.notice(def.notice, 6);
   visit('wx_' + kind, true);
@@ -359,12 +367,11 @@ visitors = new VisitorManager(scene, state, camera, document.getElementById('vis
   const text = `\u201C${line.text.replace(/'/g, '\u2019')}\u201D`;
   if (heard) {
     ui.say(line);
-    state.addLog(`${state.timeText()}. ${name} came down to the water. ${text}`);
+    state.remark(`${name} called.`, false, line);
   } else {
-    state.addLog(`${state.timeText()}. ${name} came down to the water, waited, went home. Left word: ${text}`);
+    state.remark(`${name} called. Left word.`, false, line);
   }
 });
-const WEATHER_LOG = { clear: 'Fog thinning. A star or two to the east.', drizzle: 'Rain come on, light, from the southwest.', haar: 'Haar come in thick off the water. Lamp barely past the rocks.' };
 try { if (localStorage.getItem('fogshift.muted') === '1') { audio.muted = true; ui.setMuted(true); } } catch (e) { /* ignore */ }
 syncTown(false);
 beam.syncLens();
@@ -378,7 +385,7 @@ function grantOffline(r) {
     state.addCoins(r.coins);
     if (r.curios) state.addCurios(r.curios);
     state.totals.boats += r.boats;
-    state.addLog(`${state.timeText()}. Back on watch. ${r.boats} boats came in by themselves. Tally taken.`);
+    state.remark(`Away. ${r.boats} in by themselves.`);
     saves.save();
   });
 }
@@ -388,7 +395,7 @@ document.getElementById('start').addEventListener('click', () => {
   audio.setMuted(audio.muted);
   document.getElementById('title').classList.add('gone');
   started = true;
-  if (!state.log.length) state.addLog(LOG.start(state.timeText()));
+  if (!state.journal.length) { state.newWatch(); state.remark('Lit the lamp.'); }
   if (pendingOffline) { grantOffline(pendingOffline); pendingOffline = null; }
 });
 
@@ -444,6 +451,12 @@ function step(dt) {
   // Rain wets the rock and grass; haar thickens the ground mist
   diorama.land.material.roughness = 0.95 - weather.mix.rain * 0.4;
   diorama.mist.material.uniforms.uDensity.value = 0.7 + (weather.mix.banks - 0.55) * 0.9;
+  // Thick haar rolls in over the land too: Haar Head and the town go grey
+  const haarNow = THREE.MathUtils.clamp((weather.mix.banks - 1.05) / 0.45, 0, 1);
+  diorama.haarVeil.material.uniforms.uDensity.value = haarNow;
+  diorama.haarVeil.visible = haarNow > 0.01;
+  diorama.haarBank = haarNow * 0.3;
+  diorama.setBeam(beam.origin, beam.angle, state.halfWidth(), beam.reachNow || state.reach(), dt);
   diorama.update(dt, t);
   applyFog();
   {
@@ -478,14 +491,14 @@ function step(dt) {
   if (started) {
     ships.update(dt, t);
     state.clockMinutes += dt / 6;               // one watch-minute every six seconds
-    if (state.clockMinutes > 22 * 60) state.clockMinutes = 18 * 60 + 40;
+    if (state.clockMinutes > 22 * 60) { state.clockMinutes = 18 * 60 + 40; state.newWatch(); }
     saves.tick(dt);
     // The weight falls while the clock is wound; when it reaches the bottom the lamp stops turning
     if (state.clockRunning) {
       state.clockLeft -= dt;
       if (state.clockLeft <= 0) {
         state.clockLeft = 0;
-        state.addLog(`${state.timeText()}. Clockwork run down.`);
+        state.remark('Clockwork run down.');
         ui.notice(`The clockwork has run down. ${usedTouch ? 'Tap' : 'Click'} it to wind.`, 6);
       }
     }
@@ -531,7 +544,7 @@ requestAnimationFrame(frame);
 
 // Debug + test hooks (harmless in play): window.fogShift
 window.fogShift = {
-  state, ships, beam, saves, camera, scene, renderer,
+  state, ships, beam, saves, camera, scene, renderer, audio,
   give(c = 1000, q = 20) { state.addCoins(c); state.addCurios(q); },
   buy(id) { ui.h.buy(id); },
   landField,

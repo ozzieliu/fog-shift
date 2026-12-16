@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Lunenburg', number: 9, stage: 'alpha' };
+export const BUILD = { name: 'Stromness', number: 10, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -61,25 +61,34 @@ export const LENS_BEAM_COLORS = [
 // kind:  ordinary | token (vanishes when lit) | silent (needs Sea-glass light)
 export const VESSELS = {
   raft:     { phase: 1, kind: 'ordinary', weight: 5, speed: 0.42, reward: 3,  size: 1.0,
-              name: 'Driftwood raft',
+              name: 'Driftwood raft', plural: 'Rafts',
               entry: 'DRIFTWOOD RAFT. Lashed spruce, no sail. Crew one or two, usually wet. Comes in with what it can carry.' },
   canoe:    { phase: 1, kind: 'ordinary', weight: 4, speed: 0.55, reward: 5,  size: 1.0,
-              name: 'Birch canoe',
+              name: 'Birch canoe', plural: 'Canoes',
               entry: 'BIRCH CANOE. Bark on spruce ribs, paddled. Crew one. Light enough to carry over the neck when the tickle is rough.' },
+  dory:     { phase: 1, kind: 'ordinary', weight: 4, speed: 0.48, reward: 6,  size: 1.05,
+              name: 'Banks dory', plural: 'Dories',
+              entry: 'BANKS DORY. Flat bottom, flared sides, two pair of oars. Crew two. Nests five high on a schooner\u2019s deck, and rows better than it looks.' },
   punt:     { phase: 1, kind: 'ordinary', weight: 3, speed: 0.5,  reward: 8,  size: 1.1,
-              name: 'Rodney punt',
+              name: 'Rodney punt', plural: 'Punts',
               entry: 'RODNEY PUNT. Small clinker punt, oars. Crew two. Goes out for squid and comes back for supper.' },
+  spritpunt:{ phase: 1, kind: 'ordinary', weight: 1.5, speed: 0.56, reward: 11, size: 1.15,
+              name: 'Spritsail punt', plural: 'Sprit punts',
+              entry: 'SPRITSAIL PUNT. A punt with ideas. One small sail on a sprit, oars for when the wind changes its mind. Crew two.' },
+  gig:      { phase: 1, kind: 'ordinary', weight: 0.8, speed: 0.6, reward: 15, size: 1.2,
+              name: 'Doctor\u2019s gig', plural: 'Gigs',
+              entry: 'DOCTOR\u2019S GIG. Long and narrow, four oars, painted black. Crew four and the doctor. Comes when somebody is sick, and does not stop to talk.' },
   skiff:    { phase: 2, kind: 'ordinary', weight: 5, speed: 0.5,  reward: 16, size: 1.3,
-              name: 'Trap skiff',
+              name: 'Trap skiff', plural: 'Skiffs',
               entry: 'TRAP SKIFF. Open boat, sail and oar. Crew three. Comes in low in the water with fish, or high and quiet without.' },
   sailboat: { phase: 2, kind: 'ordinary', weight: 4, speed: 0.6,  reward: 22, size: 1.4,
-              name: 'Jack boat',
+              name: 'Jack boat', plural: 'Jack boats',
               entry: 'JACK BOAT. Two-masted, tan sails. Crew three. Brings salt in and fish out, as long as the weather lets her.' },
   schooner: { phase: 2, kind: 'ordinary', weight: 2, speed: 0.5,  reward: 34, size: 1.9,
-              name: 'Banking schooner',
+              name: 'Banking schooner', plural: 'Schooners',
               entry: 'BANKING SCHOONER. Two masts, dories nested on deck. Crew fourteen. Back from the Banks, and loud about it.' },
   packet:   { phase: 2, kind: 'ordinary', weight: 1, speed: 0.48, reward: 48, size: 1.9,
-              name: 'Mail packet',
+              name: 'Mail packet', plural: 'Mail packets',
               entry: 'COASTAL MAIL PACKET. Iron steamer, one funnel. Calls when the schedule says and the fog permits. Mostly the fog.' },
   // Strange visitors
   redpunt:  { phase: 1, kind: 'token',  weight: 0, speed: 0.36, reward: 0, curio: 1, size: 1.1,
@@ -88,6 +97,21 @@ export const VESSELS = {
   stillwake:{ phase: 2, kind: 'silent', weight: 0, speed: 0.4,  reward: 0, curio: 4, size: 1.9,
               name: 'Schooner, no wake',
               entry: 'SCHOONER, NAME NOT GIVEN. Two masts, sails set in no wind. Throws no wake. Amber light passes through her. Sea-glass does not.' },
+};
+
+// What a boat's crew does when the light finds her, by how she is driven,
+// and the short words over a boat come in or gone out (never the same twice running)
+export const CRAFT_CALLS = {
+  how: { raft: 'pole', canoe: 'paddle', dory: 'oar', punt: 'oar', gig: 'oar', spritpunt: 'sail', skiff: 'sail', sailboat: 'sail', schooner: 'sail', packet: 'steam' },
+  lit: {
+    pole:   ['Making way', 'Poling in', 'Leaning on the pole'],
+    paddle: ['Making way', 'Paddling hard', 'Digging in'],
+    oar:    ['Making way', 'Oars out', 'Pulling for the harbour', 'Giving way together'],
+    sail:   ['Making way', 'Bearing up', 'Sheets in', 'Standing in for the harbour'],
+    steam:  ['Making way', 'Full ahead', 'Steam up'],
+  },
+  in:  ['In safe', 'Safe in', 'Inside the point', 'In under the light', 'Home'],
+  out: ['Clear of the point', 'Away to sea', 'Out past the head', 'Clear and away'],
 };
 
 export const PHASE2_HARBOUR_LEVEL = 3; // Raise a berth this many times to grow the town
@@ -335,7 +359,6 @@ export const VISIT_LINES = {
   ],
   b_oilshed: [{ who: 'maud', text: 'An oil shed by the warehouse. Your oil, my shed, his barrels. I\'ve written down whose is what.' }],
   b_lookout: [{ who: 'kit', text: 'There\'s a lookout on the church now. Can I go up? Ma says only on Sundays. Is it Sunday?' }],
-  b_clockface: [{ who: 'ezra', text: 'A clock on the tower, and it keeps the same time as the church, near enough, and when they disagree I go by the tide. The tide\'s never once been late.' }],
   b_netloft: [{ who: 'ezra', text: 'There\'s a net loft now, and a man can mend under a roof, and I\'ll not say I miss the rain on my neck. I do, a bit.' }],
   b_cooperage: [{ who: 'maud', text: 'A cooper. Barrels, at last. Everything that comes in can go out again in something.' }],
   b_school: [{ who: 'kit', text: 'There\'s a school. I have to go to it. Is there a school at the light? There isn\'t, is there?' }],
@@ -348,8 +371,8 @@ export const TOWN_NAMES = { maud: 'Mrs. Pardy', ezra: 'Ezra Flett', kit: 'the Bu
 
 // The keeper's log for odd things found in parcels.
 export const PARCEL_ODD = [
-  (t) => `${t}. Parcel in the square. A brass button, green with sea. No coat to go with it. Kept it.`,
-  (t) => `${t}. Parcel in the square. A bottle, corked, dry inside. Nothing in it. Kept it anyway.`,
-  (t) => `${t}. Parcel in the square. A mitten, knitted red, still warm. No child in the cove short a mitten.`,
-  (t) => `${t}. Parcel in the square. A bell clapper. No bell. Logged.`,
+  'Parcel. A brass button, green with sea. No coat.',
+  'Parcel. A bottle, corked, dry, empty.',
+  'Parcel. A red mitten, still warm.',
+  'Parcel. A bell clapper. No bell.',
 ];

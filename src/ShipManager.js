@@ -25,7 +25,7 @@ const SAFE_Z = 9;          // past this line a boat is in safe (paid)
 const CLEAR_Z = -24;       // an outgoing boat past this line is clear of the point (paid)
 const END_Z = 30;          // the inlet runs off screen; boats are removed here
 // Toy scale: small boats read larger than life so they can be aimed at on a phone
-const BOAT_SCALE = { raft: 1.6, canoe: 1.6, punt: 1.55, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
+const BOAT_SCALE = { raft: 1.6, canoe: 1.6, dory: 1.55, punt: 1.55, spritpunt: 1.5, gig: 1.45, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
 
 // ---------------------------------------------------------------------------
 // Reveal material: standard PBR + uniforms injected into the fog + colour code
@@ -137,6 +137,14 @@ function buildModel(type, u) {
     const t = new THREE.Mesh(hullGeo(len * 1.02, 0.045, w * 1.06, bow, stern), wood);
     t.position.y = y; g.add(t);
   };
+  const oarPair = (x, y, len) => {
+    for (const side of [-1, 1]) {
+      const piv = new THREE.Group(); piv.position.set(x, y, side * 0.26); g.add(piv);
+      const oar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, len), darkWood); oar.position.z = side * len * 0.42; piv.add(oar);
+      const ob = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.015, 0.2), darkWood); ob.position.z = side * len * 0.85; piv.add(ob);
+      anim.paddles.push({ p: piv, axis: 'y', amp: 0.45 * side, rollAmp: 0.15 * side });
+    }
+  };
   const thwarts = (xs, w, y) => xs.forEach((x) => { const th = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, w * 0.85), wood); th.position.set(x, y, 0); g.add(th); });
   const wood = revealMat(0x6b4a2f, u);
   const darkWood = revealMat(0x4a3524, u);
@@ -183,6 +191,40 @@ function buildModel(type, u) {
         anim.paddles.push({ p: piv, axis: 'y', amp: 0.45 * side, rollAmp: 0.15 * side });
       }
       lanternPos.set(-0.55, 0.45, 0);
+      break;
+    }
+    case 'dory': {
+      // Flat bottom, strongly flared sides, sharp at both ends (tombstone stern)
+      const hull = new THREE.Mesh(hullGeo(1.45, 0.24, 0.5, 0.12, 0.3), revealMat(0x9a8a5c, u));
+      hull.position.y = 0.06; g.add(hull);
+      trim(1.45, 0.56, 0.19, 0.12, 0.3); thwarts([-0.25, 0.25], 0.5, 0.17);
+      figure(-0.25, 0); figure(0.25, 0);
+      oarPair(-0.25, 0.27, 0.8); oarPair(0.25, 0.27, 0.8);
+      lanternPos.set(0.6, 0.4, 0);
+      break;
+    }
+    case 'spritpunt': {
+      const hull = new THREE.Mesh(hullGeo(1.4, 0.27, 0.6, 0.3, 0.85), revealMat(0x6b5642, u));
+      hull.position.y = 0.06; g.add(hull);
+      trim(1.4, 0.6, 0.2, 0.3, 0.85); thwarts([0.25], 0.6, 0.2);
+      mast(0.35, 1.05, darkWood);
+      sail(0.34, 0.85, 0.62, revealMat(0xa48a66, u, { side: THREE.DoubleSide }), 0.3);
+      // the sprit, set diagonally across the sail
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.95, 4), darkWood);
+      sp.position.set(0.05, 0.75, 0.03); sp.rotation.z = 0.95; g.add(sp);
+      figure(-0.4, 0); figure(-0.05, 0.08, 0.9);
+      lanternPos.set(-0.62, 0.45, 0);
+      break;
+    }
+    case 'gig': {
+      // Long, narrow, black: four rowers and a passenger in the stern
+      const hull = new THREE.Mesh(hullGeo(2.1, 0.24, 0.48, 0.1, 0.55), revealMat(0x23242a, u));
+      hull.position.y = 0.06; g.add(hull);
+      trim(2.1, 0.48, 0.18, 0.1, 0.55); thwarts([-0.45, -0.1, 0.25, 0.6], 0.48, 0.16);
+      for (const x of [-0.45, -0.1, 0.25, 0.6]) figure(x, 0, 0.85);
+      figure(-0.8, 0, 0.95);
+      oarPair(-0.28, 0.24, 0.95); oarPair(0.42, 0.24, 0.95);
+      lanternPos.set(-0.95, 0.5, 0);
       break;
     }
     case 'skiff': {

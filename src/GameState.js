@@ -19,7 +19,7 @@ export class GameState {
     this.levels = Object.fromEntries(UPGRADES.map((u) => [u.id, 0]));
     this.totals = { boats: 0, litBoats: 0, coins: 0, curios: 0, tokens: 0, silents: 0 };
     this.seen = {};          // vessel id -> count guided / sighted
-    this.log = [];           // keeper's log entries, newest first
+    this.journal = [];       // Journal of Vessels: one row per watch
     this.flags = {};         // one-off story/tutorial flags
     this.clockLeft = 0;      // seconds the clockwork will run before it needs winding
     this.clockMinutes = 18 * 60 + 40; // the watch starts at 6.40 p.m.
@@ -123,11 +123,31 @@ export class GameState {
     h = h % 12 || 12;
     return `${h}.${mm} ${pm ? 'p.m' : 'a.m'}`;
   }
-  addLog(text) {
-    this.log.unshift({ text, at: Date.now() });
-    if (this.log.length > 60) this.log.length = 60;
+  // ----- Journal of Vessels ---------------------------------------------------
+  /** The row for the current watch (starts one if there is none). */
+  get watch() { if (!this.journal.length) this.newWatch(); return this.journal[this.journal.length - 1]; }
+  newWatch() {
+    const dirs = ['N.', 'N.E.', 'E.', 'S.E.', 'S.', 'S.W.', 'W.', 'N.W.'];
+    const force = ['light', 'light', 'fresh', 'moderate'];
+    const wind = `${dirs[Math.floor(Math.random() * dirs.length)]} ${force[Math.floor(Math.random() * force.length)]}`;
+    const day = this.journal.length ? this.journal[this.journal.length - 1].day + 1 : 1;
+    this.journal.push({ day, c: {}, wind, wx: [WEATHER.kinds[this.weather.kind].name], r: [] });
+    if (this.journal.length > 120) this.journal.splice(0, this.journal.length - 120);
     this.emit('log');
   }
+  /** Tally a vessel on tonight's line. */
+  tally(type) { const w = this.watch; w.c[type] = (w.c[type] || 0) + 1; this.emit('log'); }
+  /** A terse remark on tonight's line. odd = strange (red ink). line = a townsperson's words, to hear again. */
+  remark(text, odd = false, line = null) {
+    const w = this.watch;
+    if (w.r.some((x) => x.t === text)) return;
+    w.r.push(line ? { t: text, o: odd ? 1 : 0, l: line } : { t: text, o: odd ? 1 : 0 });
+    if (w.r.length > 6) w.r.shift();
+    this.emit('log');
+  }
+  /** Weather turned during the watch. */
+  noteWeather(name) { const w = this.watch; if (w.wx[w.wx.length - 1] !== name && w.wx.length < 3) { w.wx.push(name); this.emit('log'); } }
+
   markSeen(id) {
     const first = !this.seen[id];
     this.seen[id] = (this.seen[id] || 0) + 1;
@@ -139,7 +159,7 @@ export class GameState {
   toJSON() {
     return {
       v: 1, coins: this.coins, curios: this.curios, levels: this.levels, totals: this.totals,
-      seen: this.seen, log: this.log, flags: this.flags, clockLeft: this.clockLeft,
+      seen: this.seen, journal: this.journal, flags: this.flags, clockLeft: this.clockLeft,
       clockMinutes: this.clockMinutes, parcels: this.parcels, weather: this.weather,
     };
   }
@@ -150,7 +170,7 @@ export class GameState {
     Object.assign(this.levels, d.levels || {});
     Object.assign(this.totals, d.totals || {});
     this.seen = d.seen || {};
-    this.log = Array.isArray(d.log) ? d.log : [];
+    this.journal = Array.isArray(d.journal) ? d.journal : [];
     this.flags = d.flags || {};
     // Older saves had no winding: give them a fresh wind so nothing stops on load
     this.clockLeft = d.clockLeft ?? (this.levels.clock > 0 ? this.clockRun() : 0);

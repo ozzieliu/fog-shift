@@ -10,6 +10,21 @@ import { UPGRADES, VESSELS, LENS_TIERS, TOWNSFOLK, UI, BUILD, PARCEL_LETTERS, WE
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(Math.floor(n)));
 
+// Craft silhouettes for the Journal of Vessels column heads (40x24, ink fill)
+const CRAFT_SVG = {
+  raft: '<rect x="4" y="15" width="32" height="3.2" rx="1.4"/><rect x="5" y="18.4" width="30" height="3" rx="1.4"/><rect x="22" y="3" width="1.4" height="12"/><circle cx="14" cy="10" r="2"/><rect x="12.6" y="11.5" width="3" height="4"/>',
+  canoe: '<path d="M2 16 Q20 24 38 15 Q36 18 30 19 L10 19 Q5 18.5 2 16Z"/><circle cx="17" cy="11" r="2"/><rect x="15.7" y="12.5" width="2.8" height="4"/><path d="M19 9 L25 21 L26 20.5 L20 8.5Z"/>',
+  dory: '<path d="M1 12 L39 12 L33 19 L8 19Z"/><circle cx="14" cy="7.5" r="1.9"/><rect x="12.7" y="9" width="2.7" height="3.2"/><circle cx="25" cy="7.5" r="1.9"/><rect x="23.7" y="9" width="2.7" height="3.2"/><rect x="6" y="11" width="30" height="1" transform="rotate(10 20 11)"/>',
+  punt: '<path d="M3 14 L37 14 L34 20 L6 20Z"/><circle cx="15" cy="9" r="2"/><rect x="13.7" y="10.5" width="2.8" height="3.6"/><circle cx="24" cy="9.5" r="1.8"/><rect x="22.8" y="11" width="2.6" height="3.2"/><rect x="4" y="12.4" width="34" height="1.1" transform="rotate(-8 20 13)"/>',
+  spritpunt: '<path d="M4 17 L36 17 L33 21.5 L7 21.5Z"/><rect x="24" y="3" width="1.3" height="14"/><path d="M23.4 15.5 L23.4 6 L10 1.5 L12.5 15.5Z"/><circle cx="29" cy="13" r="1.7"/><rect x="27.8" y="14.2" width="2.5" height="2.8"/>',
+  gig: '<path d="M0.5 15 L39.5 15 L35 19 L4 19Z"/><circle cx="8" cy="10.5" r="1.7"/><rect x="6.9" y="11.8" width="2.3" height="3.2"/><circle cx="15" cy="11" r="1.6"/><circle cx="21" cy="11" r="1.6"/><circle cx="27" cy="11" r="1.6"/><circle cx="33" cy="11" r="1.6"/><rect x="13.8" y="12.3" width="20.5" height="2.7"/>',
+  skiff: '<path d="M4 17 L37 17 L33 21 L8 21Z"/><rect x="21" y="2" width="1.3" height="15"/><path d="M20.6 3 L20.6 16 L9 16Z"/>',
+  sailboat: '<path d="M3 17 L38 17 L34 21.5 L7 21.5Z"/><rect x="24" y="2" width="1.3" height="15"/><rect x="13" y="4" width="1.3" height="13"/><path d="M23.6 3 L23.6 16 L15 16Z"/><path d="M12.6 5 L12.6 16 L5 16Z"/>',
+  schooner: '<path d="M2 17 L36 17 L39 15 L34 22 L6 22Z"/><rect x="15" y="1" width="1.2" height="16"/><rect x="25" y="2" width="1.2" height="15"/><path d="M14.7 2 L14.7 16 L6 16Z"/><path d="M24.7 3 L24.7 16 L17 16Z"/><path d="M26 4 L36 16 L26 16Z"/>',
+  packet: '<path d="M2 16 L38 16 L35 22 L5 22Z"/><rect x="12" y="11" width="16" height="5"/><rect x="18" y="4" width="3.4" height="7.5"/><rect x="31" y="3" width="1" height="13"/><rect x="7" y="6" width="1" height="10"/><circle cx="20" cy="2.6" r="1.6" opacity=".5"/>',
+};
+for (const k in CRAFT_SVG) CRAFT_SVG[k] = `<svg viewBox="0 0 40 24" aria-hidden="true">${CRAFT_SVG[k]}</svg>`;
+
 export class UIController {
   constructor(state, handlers) {
     this.s = state;
@@ -30,6 +45,12 @@ export class UIController {
     $('panel').addEventListener('click', (e) => {
       const btn = e.target.closest('button.buy');
       if (btn && !btn.disabled) this.h.buy(btn.dataset.id);
+      const said = e.target.closest('[data-say]');
+      if (said) {
+        const [r, i] = said.dataset.say.split(':').map(Number);
+        const l = this.s.journal[r]?.r[i]?.l;
+        if (l) this.say(l);
+      }
     });
     $('talk').addEventListener('click', () => { this.talkT = 0; });
     state.on((type) => { if (type !== 'log' || this.tab === 'log') this.dirty = true; if (type === 'log' || type === 'discover') this.markBadge('log'); });
@@ -82,18 +103,48 @@ export class UIController {
 
   logHTML() {
     const s = this.s;
-    let html = '';
-    html += '<h3>Registry</h3><p class="sub">Vessels entered at Haar Harbour.</p>';
-    for (const [id, v] of Object.entries(VESSELS)) {
-      if (v.phase > s.phase && !s.seen[id]) continue;
-      const n = s.seen[id] || 0;
-      if (n) html += `<div class="reg"><div class="n">${v.name}<span>${v.kind === 'ordinary' ? `${n} in` : `${n} seen`}</span></div><p>${v.entry}</p></div>`;
-      else html += `<div class="reg unknown"><div class="n">Not yet entered<span>${v.kind === 'ordinary' ? '' : 'in thick fog'}</span></div><p>${v.kind === 'ordinary' ? 'Expected.' : 'Not expected.'}</p></div>`;
+    const esc = (t) => escapeHTML(String(t).replace(/'/g, '’'));
+    // Columns: only ordinary craft that have been entered, in registry order
+    const cols = Object.entries(VESSELS).filter(([id, v]) => v.kind === 'ordinary' && s.seen[id]);
+    let html = '<div class="ledger">';
+    html += '<div class="lg-title"><b>Journal of Vessels</b> which passed by or in the vicinity of the Light-Station at <span class="hand">Haar Head</span></div>';
+    const rows = s.journal.slice(-12);
+    if (!rows.length || !cols.length) html += '<p class="lg-empty">Nothing entered yet.</p>';
+    else {
+      const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const dateOf = (day) => new Date(1893, 10, day);
+      const head = '<tr><th>Day</th>' + cols.map(([id, v]) => `<th class="craft">${CRAFT_SVG[id] || ''}${v.plural || v.name}</th>`).join('')
+        + '<th>Total</th><th>Wind &amp; weather</th><th>Remarks</th></tr>';
+      let month = -1;
+      let body = '';
+      rows.forEach((w, ri) => {
+        const d = dateOf(w.day);
+        if (d.getMonth() !== month) {
+          month = d.getMonth();
+          body += `<tr class="lg-month"><td colspan="${cols.length + 4}">${MONTHS[month]}, ${d.getFullYear()}</td></tr>`;
+        }
+        let tot = 0;
+        const cells = cols.map(([id]) => { const n = w.c[id] || 0; tot += n; return n ? `<td>${n}</td>` : '<td class="dim">..</td>'; }).join('');
+        const rIdx = s.journal.length - rows.length + ri;
+        const rem = w.r.map((x, i) => {
+          const cls = (x.o ? 'odd' : '') + (x.l ? ' said' : '');
+          return `<span class="${cls.trim()}"${x.l ? ` data-say="${rIdx}:${i}"` : ''}>${esc(x.t)}</span>`;
+        }).join(' ');
+        body += `<tr><td class="day">${d.getDate()}</td>${cells}<td class="tot">${tot || '<span class="dim">..</span>'}</td><td class="wx">${esc(w.wind)}. ${esc(w.wx.join(', then '))}</td><td class="rem">${rem}</td></tr>`;
+      });
+      html += `<div class="lg-wrap"><table>${head}${body}</table></div>`;
+    }
+    html += '<div class="lg-foot">One line for each watch, dusk to ten. Strange sightings in red.</div></div>';
+    // Registry: only what has been seen
+    const seen = Object.entries(VESSELS).filter(([id]) => s.seen[id]);
+    if (seen.length) {
+      html += '<h3>Registry</h3><p class="sub">Vessels entered at Haar Harbour.</p>';
+      for (const [id, v] of seen) {
+        const n = s.seen[id];
+        html += `<div class="reg"><div class="n">${v.name}<span>${v.kind === 'ordinary' ? `${n} in` : `${n} seen`}</span></div><p>${v.entry}</p></div>`;
+      }
     }
     html += this.lettersHTML();
-    html += '<h3>Keeper\'s log</h3>';
-    if (!s.log.length) html += '<p class="sub">Nothing written yet.</p>';
-    for (const e of s.log.slice(0, 40)) html += `<div class="log">${escapeHTML(e.text)}</div>`;
     html += `<p class="sub" style="margin-top:14px;text-align:center">The Fog Shift, build ${BUILD.name} (${BUILD.stage} ${BUILD.number})</p>`;
     return html;
   }
