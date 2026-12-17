@@ -12,7 +12,7 @@
  *    or Heather light shows her, and she comes in and leaves something.
  */
 import * as THREE from 'three';
-import { VESSELS, WORLD } from './config.js';
+import { VESSELS, WORLD, SPAWN } from './config.js';
 import { landField, inletCentreX } from './DioramaBuilder.js';
 
 const V3 = (x, z) => new THREE.Vector3(x, 0, z);
@@ -24,7 +24,7 @@ const LANES = [-1.6, -0.8, 0, 0.8, 1.6];
 const laneW = (size) => (size >= 1.3 ? 1.0 : Math.min(1.5, 0.5 + 0.45 * size));
 const inLane = (size) => -laneW(size), outLane = (size) => laneW(size);
 const SAFE_Z = 9;          // past this line a boat is in safe (paid)
-const CLEAR_Z = -24;       // an outgoing boat past this line is clear of the point (paid)
+const CLEAR_Z = -21;       // an outgoing boat past this line is clear of the point (paid)
 const END_Z = 30;          // the inlet runs off screen; boats are removed here
 // Toy scale: small boats read larger than life so they can be aimed at on a phone
 const BOAT_SCALE = { raft: 1.6, canoe: 1.6, dory: 1.55, punt: 1.55, spritpunt: 1.5, gig: 1.45, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
@@ -341,7 +341,11 @@ export class ShipManager {
   pickType() {
     const st = this.state;
     if (st.phase >= 2 && Math.random() < st.silentChance()) return 'stillwake';
-    if (st.totals.boats >= 8 && Math.random() < st.tokenChance() && !this.ships.some((s) => s.type === 'redpunt')) return 'redpunt';
+    const noPunt = !this.ships.some((s) => s.type === 'redpunt');
+    // The first few red punts come on a schedule, so curiosities are met early; after that, by chance
+    const due = SPAWN.tokenAtBoats[st.totals.tokens];
+    if (noPunt && due != null && st.totals.boats >= due && st.totals.boats >= (this.puntDueAt ?? -99) + 6) { this.puntDueAt = st.totals.boats; return 'redpunt'; }
+    if (st.totals.boats >= 8 && Math.random() < st.tokenChance() && noPunt) return 'redpunt';
     const pool = st.ordinaryPool();
     // Phase 2 still sends the odd raft or canoe, but fewer
     let total = 0;
@@ -452,6 +456,7 @@ export class ShipManager {
       seed: Math.random() * 10, startX: x0, lane,
       base: pts[0].clone(), avoid: new THREE.Vector3(), push: new THREE.Vector3(), brake: 1,
       yieldSide: 0, yieldT: 0, yieldDist: 0, faceH: null, passing,
+      age: 0, cargo: 0.85 + Math.random() * 0.35,
     });
     s.length = s.curve.getLength();
     this.ships.push(s);
@@ -566,6 +571,7 @@ export class ShipManager {
   }
 
   updateShip(s, dt, t) {
+    s.age += dt;
     const st = this.state;
     const hits = !s.paid && s.vanishT === 0 ? this.beam.hits(s.pos.x, s.pos.z, 0.5 * s.def.size) : null;
 
@@ -597,7 +603,8 @@ export class ShipManager {
 
     // --- speed: crawl unlit, make way lit. Once paid, they go about their business.
     const base = s.def.speed;
-    let want = s.lit ? base * st.litMult() : base * st.wx.unlit;
+    // Unlit, they creep: quicker with pilots on the water, and outgoing boats know the way out
+    let want = s.lit ? base * st.litMult() : base * st.wx.unlit * (1 + 0.15 * st.levels.pilot) * (s.mode === 'leaving' ? 1.5 + 0.25 * st.levels.chandlery : 1);
     // Out beyond the lamp's reach boats make honest way; it is the last stretch,
     // in the thick of it by the coast, where they need the light
     if (!s.lit && !s.paid && s.pos.z < -6) {
@@ -658,11 +665,11 @@ export class ShipManager {
         if (s.kind === 'silent') this.startVanish(s, 'docked');
       }
     }
-    if (s.mode === 'leaving' && !s.paid && (s.pos.z < CLEAR_Z || s.pos.x > 24)) {
+    if (s.mode === 'leaving' && !s.paid && (s.pos.z < CLEAR_Z || s.pos.x > 17)) {
       s.paid = true;
       this.events.departed?.(s, litShare());
     }
-    if (s.mode === 'leaving' && (s.pos.z < -28 || s.pos.x > 32)) {
+    if (s.mode === 'leaving' && s.paid && (s.pos.z < -27 || s.pos.x > 24)) {
       s.u.dissolve.value = Math.min(1, s.u.dissolve.value + dt * 0.3);
       if (s.u.dissolve.value >= 1) s.alive = false;
     }

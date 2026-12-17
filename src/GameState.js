@@ -72,7 +72,7 @@ export class GameState {
 
   /** Ordinary vessels that can currently arrive, as [id, def] pairs. */
   ordinaryPool() {
-    return Object.entries(VESSELS).filter(([, v]) => v.kind === 'ordinary' && v.phase <= this.phase);
+    return Object.entries(VESSELS).filter(([, v]) => v.kind === 'ordinary' && v.phase <= this.phase && (v.minHarbour || 0) <= this.levels.harbour);
   }
 
   /** Average coins per arrival for the current pool (used for offline income). */
@@ -103,6 +103,11 @@ export class GameState {
     if (id === 'lens') return !!this.flags.prism || !!this.flags.legacyLens || this.levels.lens > 0;
     if (id === 'bell') return this.totals.curios > 0 || this.totals.tokens > 0;
     if (id === 'clock') return this.totals.boats >= 3;
+    // Town buildings once curiosities are known (they cost some), the bigger ones as the town grows
+    if (id === 'netloft' || id === 'pilot') return this.totals.curios > 0 || this.levels[id] > 0;
+    if (id === 'cooper') return this.levels.harbour >= 1 && this.totals.curios > 0;
+    if (id === 'school') return this.levels.harbour >= 2 && this.totals.curios > 0;
+    if (id === 'chandlery') return this.levels.harbour >= 2 && this.totals.curios > 0;
     return true;
   }
   buy(id) {
@@ -144,6 +149,7 @@ export class GameState {
   tally(type) { const w = this.watch; w.c[type] = (w.c[type] || 0) + 1; this.emit('log'); }
   /** A terse remark on tonight's line. odd = strange (red ink). line = a townsperson's words, to hear again. */
   remark(text, odd = false, line = null) {
+    if (!text) return;
     const w = this.watch;
     if (w.r.some((x) => x.t === text)) return;
     w.r.push(line ? { t: text, o: odd ? 1 : 0, l: line } : { t: text, o: odd ? 1 : 0 });

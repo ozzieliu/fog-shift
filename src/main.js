@@ -115,6 +115,19 @@ function callFor(list, key) {
   return (lastCall[key] = p);
 }
 
+/**
+ * What a boat pays: her size and cargo (each boat carries a little more or less),
+ * how much of the trip the lamp was on her, and how quick the passage was.
+ * Unlit the whole way: about 0.7x. Lit all the way and quick: about 2x.
+ */
+function payFor(s, litShare, mult) {
+  const ideal = s.totalDist / Math.max(0.01, s.def.speed * state.litMult());
+  const quickness = THREE.MathUtils.clamp((ideal / Math.max(1, s.age) - 0.35) / 0.45, 0, 1);
+  const k = 0.7 + 0.8 * litShare + 0.5 * quickness * litShare;
+  const reward = Math.max(1, Math.round(s.def.reward * (s.cargo || 1) * k * mult * state.wx.reward));
+  return { reward, quick: litShare > 0.85 && quickness > 0.6 };
+}
+
 const events = {
   firstLit(s) {
     if (s.kind === 'ordinary') {
@@ -136,7 +149,7 @@ const events = {
       audio.curio();
       return;
     }
-    const reward = Math.max(1, Math.round(s.def.reward * (1 + litShare) * state.wx.reward));
+    const { reward, quick } = payFor(s, litShare, 1 + 0.1 * state.levels.netloft);
     state.addCoins(reward);
     state.totals.boats++;
     state.boatsTonight++;
@@ -145,7 +158,7 @@ const events = {
     if (state.levels.bell > 0 && elapsed - lastChurchBell > 6) { lastChurchBell = elapsed; audio.churchBell(); }
     if (litShare > 0.25) state.totals.litBoats++;
     state.markSeen(s.type);
-    popups.show(above(s), `${callFor(CRAFT_CALLS.in, 'in')}. +${reward} coin`, 'coin');
+    popups.show(above(s), `${quick ? callFor(CRAFT_CALLS.quick, 'quick') : callFor(CRAFT_CALLS.in, 'in')}. +${reward} coin`, 'coin');
     audio.shipsBell(litShare > 0.25);
     state.tally(s.type);
     if (state.totals.boats === 3) say('firstIn');
@@ -157,7 +170,7 @@ const events = {
     }
   },
   departed(s, litShare) {
-    const reward = Math.max(1, Math.round(s.def.reward * 0.6 * (1 + litShare) * state.wx.reward));
+    const { reward } = payFor(s, litShare, 0.6 * (1 + 0.25 * state.levels.chandlery));
     state.addCoins(reward);
     visit('firstOut');
     popups.show(above(s), `${callFor(CRAFT_CALLS.out, 'out')}. +${reward} coin`, 'coin');
@@ -266,6 +279,7 @@ function openParcel(i) {
 const UPGRADE_LOG = {
   gear: 'Gear greased.', wick: 'Wick trimmed.', clock: 'Clockwork fitted.',
   harbour: 'Berth raised.', lens: 'Lens ground.', bell: 'Fog bell hung higher.', glass: 'Long glass fitted.',
+  netloft: 'Net loft built.', pilot: 'Pilot taken on.', cooper: 'Cooper set up.', school: 'Schoolroom opened.', chandlery: 'Chandlery stocked.',
 };
 const popping = [];
 function syncTown(animate) {
@@ -499,7 +513,7 @@ function step(dt) {
   diorama.haarBank = haarNow * 0.3;
   diorama.setBeam(beam.origin, beam.angle, state.halfWidth(), beam.reachNow || state.reach(), dt);
   diorama.update(dt, t);
-  wonders.update(dt, t, { started, glowOK: !!state.flags.prism, rain: weather.mix.rain });
+  wonders.update(dt, t, { started, glowOK: state.levels.lens > 0, boats: state.totals.boats, rain: weather.mix.rain });
   // Lightning lifts the whole scene for a breath
   flashK = Math.max(0, flashK - dt * 3.2);
   diorama.hemi.intensity = 1.9 + flashK * (5 + Math.sin(t * 60) * 2);

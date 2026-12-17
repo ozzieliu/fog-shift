@@ -5,7 +5,8 @@
  * All dynamic text is set with textContent; markup is only built from our own
  * static config.
  */
-import { UPGRADES, VESSELS, LENS_TIERS, TOWNSFOLK, UI, BUILD, PARCEL_LETTERS, WEATHER } from './config.js';
+import { UPGRADES, VESSELS, LENS_TIERS, TOWNSFOLK, TOWNSFOLK_BIO, BIO_AT, UI, BUILD, PARCEL_LETTERS, WEATHER } from './config.js';
+import { portrait } from './Portraits.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(Math.floor(n)));
@@ -46,6 +47,8 @@ export class UIController {
     $('panel').addEventListener('click', (e) => {
       const btn = e.target.closest('button.buy');
       if (btn && !btn.disabled) this.h.buy(btn.dataset.id);
+      const tf = e.target.closest('[data-tf]');
+      if (tf) { this.tfOpen = this.tfOpen === tf.dataset.tf ? null : tf.dataset.tf; this.dirty = true; return; }
       const craft = e.target.closest('[data-craft]');
       if (craft) { this.lgOpen = this.lgOpen === craft.dataset.craft ? null : craft.dataset.craft; this.dirty = true; return; }
       const said = e.target.closest('[data-say]');
@@ -84,9 +87,12 @@ export class UIController {
     if (!this.tab) return;
     if (this.tab === 'log') { p.innerHTML = this.logHTML(); return; }
     const ups = UPGRADES.filter((u) => u.tab === this.tab && this.s.isVisible(u.id));
-    let html = this.tab === 'light'
-      ? '<h3>The light and the harbour</h3><p class="sub">Paid in coin, from boats brought in.</p>'
-      : '<h3>The lens</h3><p class="sub">Each glass shows what the last one cannot. Grinding wants coin, and curiosities: the strange things you have entered in red.</p>';
+    const heads = {
+      light: '<h3>The light</h3><p class="sub">Paid in coin. A boat pays by her size and cargo, more if the lamp is on her the whole way in, and more again for a quick passage.</p>',
+      town: '<h3>The town</h3><p class="sub">Berths bring more boats. Buildings pay their way, and want curiosities as well as coin: the strange things you have entered in red.</p>',
+      lens: '<h3>The lens</h3><p class="sub">Each glass shows what the last one cannot. Grinding wants coin, and curiosities: the strange things you have entered in red.</p>',
+    };
+    let html = heads[this.tab] || '';
     if (!ups.length) html += '<p class="sub">Nothing here yet. Keep the lamp on the water.</p>';
     for (const u of ups) {
       const l = this.s.levels[u.id];
@@ -152,26 +158,46 @@ export class UIController {
     return html;
   }
 
-  /** Townsfolk: who has called or written, and what they said. Nothing for those not yet met. */
+  /** Townsfolk: a portrait for each one met. Touch one for what you know of them, their letters and what they said. */
   townsfolkHTML() {
     const s = this.s;
     const got = (l) => !!s.flags['letter_' + l.id];
     const q = (t) => escapeHTML('\u201C' + String(t).replace(/'/g, '\u2019') + '\u201D');
-    let html = '';
+    const people = [];
     for (const who of ['maud', 'ezra', 'kit', 'hollis']) {
       const letters = PARCEL_LETTERS.filter((l) => l.who === who && got(l));
       const lt = new Set(letters.map((l) => l.text));
       const said = (s.heard[who] || []).filter((t) => !lt.has(t));
       if (!letters.length && !said.length) continue;
-      const total = PARCEL_LETTERS.filter((l) => l.who === who).length;
-      const p = TOWNSFOLK[who];
-      html += `<div class="tf"><div class="tf-who">${p.name}<span>${p.role}</span>${letters.length ? `<em>${letters.length} of ${total} letters</em>` : ''}</div>`;
-      for (const l of letters) html += `<div class="letter">${q(l.text)}<i>Letter</i></div>`;
-      for (const t of said.slice().reverse()) html += `<div class="said-line">${q(t)}</div>`;
+      people.push({ who, letters, said, known: this.bioKnown(who, letters.length + said.length) });
+    }
+    if (!people.length) return '';
+    if (this.tfOpen && !people.some((p) => p.who === this.tfOpen)) this.tfOpen = null;
+    let html = '<h3>Townsfolk</h3><p class="sub">Who has called at the light. Touch a portrait to read what you know of them.</p><div class="tf-row">';
+    for (const p of people) {
+      const t = TOWNSFOLK[p.who];
+      html += `<button class="tf-face${this.tfOpen === p.who ? ' open' : ''}" data-tf="${p.who}">${portrait(p.who)}<b>${t.name.split(' ')[0]}</b></button>`;
+    }
+    html += '</div>';
+    const p = people.find((x) => x.who === this.tfOpen);
+    if (p) {
+      const t = TOWNSFOLK[p.who];
+      const bio = TOWNSFOLK_BIO[p.who] || [];
+      const total = PARCEL_LETTERS.filter((l) => l.who === p.who).length;
+      html += `<div class="tf-card"><div class="tf-head">${portrait(p.who)}<div><div class="tf-name">${t.name}</div><div class="tf-role">${t.role}</div></div></div>`;
+      html += '<div class="tf-bio">' + bio.slice(0, p.known).map((b) => `<p>${escapeHTML(b.replace(/'/g, '\u2019'))}</p>`).join('') + '</div>';
+      if (p.known < bio.length) html += '<p class="tf-more">More to learn, as they call and write.</p>';
+      if (p.letters.length) html += `<div class="tf-sec">Letters, ${p.letters.length} of ${total}</div>` + p.letters.map((l) => `<div class="letter">${q(l.text)}</div>`).join('');
+      if (p.said.length) html += '<div class="tf-sec">Heard at the light</div>' + p.said.slice().reverse().map((x) => `<div class="said-line">${q(x)}</div>`).join('');
       html += '</div>';
     }
-    if (!html) return '';
-    return '<h3>Townsfolk</h3><p class="sub">Who has called at the light, and what they said. Four letters from one hand brings them to the square.</p>' + html;
+    return html;
+  }
+
+  /** How many bio entries the keeper has: more with each thing heard or read, sooner with a schoolroom. */
+  bioKnown(who, n) {
+    const ease = 2 * (this.s.levels.school || 0);
+    return BIO_AT.filter((at) => n >= Math.max(1, at - ease)).length;
   }
 
   setWeather(kind, pulse = false) {
@@ -192,7 +218,12 @@ export class UIController {
     this.refreshT -= dt;
     if (this.refreshT <= 0) {
       this.refreshT = 0.3;
-      document.body.classList.toggle('eerie-on', !!s.flags.prism || !!s.flags.legacyLens || s.levels.lens > 0);
+      // The notice sits just under whatever pills the HUD is showing
+      let hb = 0; for (const el of document.querySelectorAll('#hud .pill, #hud button')) { if (el.offsetParent) hb = Math.max(hb, el.getBoundingClientRect().bottom); }
+      if (hb && Math.abs(hb - (this.hudB || 0)) > 1) { this.hudB = hb; document.documentElement.style.setProperty('--hud-b', `${Math.round(hb)}px`); }
+      document.body.classList.toggle('lens-on', s.isVisible('lens'));
+      document.body.classList.toggle('switch-on', s.levels.lens > 0);
+      document.body.classList.toggle('eerie-on', s.totals.curios > 0 || !!s.flags.prism || !!s.flags.legacyLens || s.levels.lens > 0);
       const lens = LENS_TIERS[s.lensTier];
       $('lens-name').textContent = lens.name;
       document.querySelector('#lens-pill .dot').style.background = lens.css;
@@ -205,7 +236,7 @@ export class UIController {
       const m = Math.ceil(s.clockLeft / 60);
       $('clock-state').textContent = s.clockRunning ? `wound, ${m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`}` : 'run down. Tap to wind';
       // badge tabs where something is affordable
-      for (const tab of ['light', 'lens']) {
+      for (const tab of ['light', 'town', 'lens']) {
         if (UPGRADES.some((u) => u.tab === tab && s.isVisible(u.id) && s.canAfford(u.id))) this.markBadge(tab);
       }
       if (this.tab && this.tab !== 'log') this.dirty = true;

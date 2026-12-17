@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Lerwick', number: 11, stage: 'alpha' };
+export const BUILD = { name: 'Kirkwall', number: 12, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -60,41 +60,41 @@ export const LENS_BEAM_COLORS = [
 // phase: 1 = the cove (rafts, canoes), 2 = the harbour grows
 // kind:  ordinary | token (vanishes when lit) | silent (needs Sea-glass light)
 export const VESSELS = {
-  raft:     { phase: 1, kind: 'ordinary', weight: 5, speed: 0.42, reward: 3,  size: 1.0,
+  raft:     { phase: 1, kind: 'ordinary', weight: 5, speed: 0.42, reward: 5,  size: 1.0,
               name: 'Driftwood raft', plural: 'Rafts',
               entry: 'DRIFTWOOD RAFT. Lashed spruce, no sail. Crew one or two, usually wet. Comes in with what it can carry.' },
-  canoe:    { phase: 1, kind: 'ordinary', weight: 4, speed: 0.55, reward: 5,  size: 1.0,
+  canoe:    { phase: 1, kind: 'ordinary', weight: 4, speed: 0.55, reward: 7,  size: 1.0,
               name: 'Birch canoe', plural: 'Canoes',
               entry: 'BIRCH CANOE. Bark on spruce ribs, paddled. Crew one. Light enough to carry over the neck when the tickle is rough.' },
-  dory:     { phase: 1, kind: 'ordinary', weight: 4, speed: 0.48, reward: 6,  size: 1.05,
+  dory:     { phase: 1, kind: 'ordinary', weight: 4, speed: 0.48, reward: 9,  size: 1.05,
               name: 'Banks dory', plural: 'Dories',
               entry: 'BANKS DORY. Flat bottom, flared sides, two pair of oars. Crew two. Nests five high on a schooner\u2019s deck, and rows better than it looks.' },
-  punt:     { phase: 1, kind: 'ordinary', weight: 3, speed: 0.5,  reward: 8,  size: 1.1,
+  punt:     { phase: 1, kind: 'ordinary', weight: 3, speed: 0.5,  reward: 12, size: 1.1,
               name: 'Rodney punt', plural: 'Punts',
               entry: 'RODNEY PUNT. Small clinker punt, oars. Crew two. Goes out for squid and comes back for supper.' },
-  spritpunt:{ phase: 1, kind: 'ordinary', weight: 1.5, speed: 0.56, reward: 11, size: 1.15,
+  spritpunt:{ phase: 1, minHarbour: 2, kind: 'ordinary', weight: 1.5, speed: 0.56, reward: 16, size: 1.15,
               name: 'Spritsail punt', plural: 'Sprit punts',
               entry: 'SPRITSAIL PUNT. A punt with ideas. One small sail on a sprit, oars for when the wind changes its mind. Crew two.' },
-  gig:      { phase: 1, kind: 'ordinary', weight: 0.8, speed: 0.6, reward: 15, size: 1.2,
+  gig:      { phase: 1, minHarbour: 2, kind: 'ordinary', weight: 0.8, speed: 0.6, reward: 22, size: 1.2,
               name: 'Doctor\u2019s gig', plural: 'Gigs',
               entry: 'DOCTOR\u2019S GIG. Long and narrow, four oars, painted black. Crew four and the doctor. Comes when somebody is sick, and does not stop to talk.' },
-  skiff:    { phase: 2, kind: 'ordinary', weight: 5, speed: 0.5,  reward: 16, size: 1.3,
+  skiff:    { phase: 2, kind: 'ordinary', weight: 5, speed: 0.5,  reward: 19, size: 1.3,
               name: 'Trap skiff', plural: 'Skiffs',
               entry: 'TRAP SKIFF. Open boat, sail and oar. Crew three. Comes in low in the water with fish, or high and quiet without.' },
-  sailboat: { phase: 2, kind: 'ordinary', weight: 4, speed: 0.6,  reward: 22, size: 1.4,
+  sailboat: { phase: 2, kind: 'ordinary', weight: 4, speed: 0.6,  reward: 26, size: 1.4,
               name: 'Jack boat', plural: 'Jack boats',
               entry: 'JACK BOAT. Two-masted, tan sails. Crew three. Brings salt in and fish out, as long as the weather lets her.' },
-  schooner: { phase: 2, kind: 'ordinary', weight: 2, speed: 0.5,  reward: 34, size: 1.9,
+  schooner: { phase: 2, kind: 'ordinary', weight: 2, speed: 0.5,  reward: 40, size: 1.9,
               name: 'Banking schooner', plural: 'Schooners',
               entry: 'BANKING SCHOONER. Two masts, dories nested on deck. Crew fourteen. Back from the Banks, and loud about it.' },
-  packet:   { phase: 2, kind: 'ordinary', weight: 1, speed: 0.48, reward: 48, size: 1.9,
+  packet:   { phase: 2, kind: 'ordinary', weight: 1, speed: 0.48, reward: 58, size: 1.9,
               name: 'Mail packet', plural: 'Mail packets',
               entry: 'COASTAL MAIL PACKET. Iron steamer, one funnel. Calls when the schedule says and the fog permits. Mostly the fog.' },
   // Strange visitors
   redpunt:  { phase: 1, kind: 'token',  weight: 0, speed: 0.36, reward: 0, curio: 1, size: 1.1,
               name: 'The red punt',
               entry: 'THE RED PUNT. Port of registry: none. Seen off the point at dusk. Not seen once lit.' },
-  stillwake:{ phase: 2, kind: 'silent', weight: 0, speed: 0.4,  reward: 0, curio: 4, size: 1.9,
+  stillwake:{ phase: 2, kind: 'silent', weight: 0, speed: 0.4,  reward: 0, curio: 2, size: 1.9,
               name: 'Schooner, no wake',
               entry: 'SCHOONER, NAME NOT GIVEN. Two masts, sails set in no wind. Throws no wake. Amber light passes through her. Sea-glass does not.' },
 };
@@ -110,6 +110,7 @@ export const CRAFT_CALLS = {
     sail:   ['Making way', 'Bearing up', 'Sheets in', 'Standing in for the harbour'],
     steam:  ['Making way', 'Full ahead', 'Steam up'],
   },
+  quick: ['Quick passage', 'Smart passage', 'In handsomely'],
   in:  ['In safe', 'Safe in', 'Inside the point', 'In under the light', 'Home'],
   out: ['Clear of the point', 'Away to sea', 'Out past the head', 'Clear and away'],
 };
@@ -120,13 +121,14 @@ export const PHASE2_HARBOUR_LEVEL = 3; // Raise a berth this many times to grow 
 // Spawning + harbour
 // ---------------------------------------------------------------------------
 export const SPAWN = {
-  baseInterval: 6.5,        // seconds between arrivals
+  baseInterval: 5.5,        // seconds between arrivals
   intervalPerHarbour: 0.55, // shaved per harbour level
   minInterval: 2.6,
   baseMaxBoats: 4,
-  tokenChance: 0.05,        // red punt, per spawn
+  tokenChance: 0.04,        // red punt, per spawn
+  tokenAtBoats: [8, 20, 34], // the first three red punts come at these counts, so curiosities are learnt early
   tokenPerBell: 0.03,
-  silentChance: 0.04,       // phase 2 only
+  silentChance: 0.03,       // phase 2 only
   silentPerBell: 0.025,
 };
 
@@ -183,12 +185,12 @@ export const UPGRADES = [
     cost: (l) => ({ coins: grow(30, 1.7, l), curios: 0 }),
   },
   {
-    id: 'harbour', tab: 'light', max: 6,
+    id: 'harbour', tab: 'town', max: 6,
     title: () => 'Raise a berth',
     desc: (l) => (l + 1 === PHASE2_HARBOUR_LEVEL
       ? 'Room for more boats in the harbour. Enough houses now to call it a town.'
       : 'Room for more boats in the harbour. The town grows along the banks.'),
-    cost: (l) => ({ coins: grow(60, 2.05, l), curios: 0 }),
+    cost: (l) => ({ coins: grow(50, 2.0, l), curios: 0 }),
   },
   {
     id: 'lens', tab: 'lens', max: 2,
@@ -196,13 +198,44 @@ export const UPGRADES = [
     desc: (l) => (l === 0
       ? 'Green glass, to fit in place of the amber. Shows what amber passes over: a glow on the rock, a schooner with no wake. Does not carry as far.'
       : 'Glass the colour of the hills. Holds what the lightning shows. Does not carry as far.'),
-    cost: (l) => (l === 0 ? { coins: 260, curios: 5 } : { coins: 1800, curios: 18 }),
+    cost: (l) => (l === 0 ? { coins: 220, curios: 3 } : { coins: 1800, curios: 14 }),
   },
   {
     id: 'bell', tab: 'lens', max: 6,
     title: () => 'Hang a fog bell',
     desc: () => 'Rung in thick weather. Stranger traffic answers it.',
     cost: (l) => ({ coins: grow(80, 1.8, l), curios: grow(2, 1.6, l) }),
+  },
+  // ----- Town: buildings that pay their way. Coin, and curiosities. -----
+  {
+    id: 'netloft', tab: 'town', max: 3,
+    title: (l) => (l === 0 ? 'Build a net loft' : 'Lengthen the net loft'),
+    desc: () => 'Nets mended under a roof. Every boat in safe pays a tenth more.',
+    cost: (l) => ({ coins: grow(90, 2.3, l), curios: l + 1 }),
+  },
+  {
+    id: 'pilot', tab: 'town', max: 3,
+    title: (l) => (l === 0 ? 'Build a pilot\u2019s house' : 'Take on another pilot'),
+    desc: () => 'A pilot rows out to boats the lamp is not on. Unlit boats creep a little quicker.',
+    cost: (l) => ({ coins: grow(140, 2.3, l), curios: l + 1 }),
+  },
+  {
+    id: 'cooper', tab: 'town', max: 2,
+    title: (l) => (l === 0 ? 'Set up a cooper' : 'A second cooper\u2019s bench'),
+    desc: () => 'Barrels for what comes in. Boats leave parcels in the square more often.',
+    cost: (l) => ({ coins: grow(200, 2.4, l), curios: l + 2 }),
+  },
+  {
+    id: 'school', tab: 'town', max: 1,
+    title: () => 'Open a schoolroom',
+    desc: () => 'Kit goes to it, under protest. Townsfolk come down to the light more often, and you come to know them sooner.',
+    cost: () => ({ coins: 260, curios: 2 }),
+  },
+  {
+    id: 'chandlery', tab: 'town', max: 3,
+    title: (l) => (l === 0 ? 'Open a chandlery' : 'Stock the chandlery'),
+    desc: () => 'Rope, tar and stores for boats going out. Outgoing boats pay a quarter more and make for sea quicker.',
+    cost: (l) => ({ coins: grow(300, 2.2, l), curios: l + 2 }),
   },
 ];
 
@@ -216,6 +249,36 @@ export const TOWNSFOLK = {
   ezra:   { name: 'Ezra Flett',   role: 'fisherman' },
   kit:    { name: 'Kit Budden',   role: 'runs messages' },
   hollis: { name: 'Hollis Gosse', role: 'customs and mail' },
+};
+
+/**
+ * What the keeper comes to know of each of them, entered in the keeper's own
+ * plain hand. One entry on meeting, more as they call and write
+ * (BIO_AT: how many things heard or read before each entry; the schoolroom brings them sooner).
+ * DRAFT copy, for Ozzie's review.
+ */
+export const BIO_AT = [1, 4, 8];
+export const TOWNSFOLK_BIO = {
+  maud: [
+    'Keeps the store on the east bank, and the book that goes with it. Counts everything twice. Has not been wrong yet, by her count.',
+    'Widowed the year the Banks took the Mary Pardy. Does not say more. Keeps the schooner\'s bell under the counter and rings it for closing.',
+    'Gives credit to every boat in the harbour and writes it all down. Has never once asked for it back. The book says otherwise.',
+  ],
+  ezra: [
+    'Orkney man. Fishes the near grounds in a punt older than he is. Talks the long way round, and gets there.',
+    'Father kept a light on the Pentland Firth. Ezra will not go up a lighthouse stair. Says he has seen enough of the top of one.',
+    'Sets one more trap than he hauls, every season. Will not say who it is for.',
+  ],
+  kit: [
+    'Eleven. Runs messages for the store, the stage, and anyone with a penny. Asks questions faster than they can be answered.',
+    'Keeps a crab named Haar in a bucket. Waves at the light at six. Has been told the lamp does not wave back. Waves anyway.',
+    'Father on the Banks this season. Kit counts the schooners in. Has not said which one.',
+  ],
+  hollis: [
+    'Officer of Customs and Mails, sent from St. John\'s. Wears the cap indoors. Has a form for most things.',
+    'Writes to the Department every week. The Department writes back twice a year. He files both.',
+    'Keeps a second ledger, for vessels without papers. It has more entries than the first. He has not sent it in.',
+  ],
 };
 
 export const LINES = {
@@ -362,6 +425,7 @@ export const VISIT_LINES = {
   b_lookout: [{ who: 'kit', text: 'There\'s a lookout on the church now. Can I go up? Ma says only on Sundays. Is it Sunday?' }],
   b_netloft: [{ who: 'ezra', text: 'There\'s a net loft now, and a man can mend under a roof, and I\'ll not say I miss the rain on my neck. I do, a bit.' }],
   b_cooperage: [{ who: 'maud', text: 'A cooper. Barrels, at last. Everything that comes in can go out again in something.' }],
+  b_pilot: [{ who: 'ezra', text: 'There\'s a pilot\'s house on the bank, and a pilot in it, and he\'s a Budden by his mother, so he\'ll know the rocks and he\'ll not take money from me for it.' }],
   b_school: [{ who: 'kit', text: 'There\'s a school. I have to go to it. Is there a school at the light? There isn\'t, is there?' }],
   b_customs: [{ who: 'hollis', text: 'The customs house is open. I am in it. That is, at present, the whole of the service.' }],
   b_bell: [{ who: 'ezra', text: 'Church bell rang when the last boat came in, and the minister says it wasn\'t him, and I believe him, and I\'d still like to know who.' }],

@@ -148,6 +148,7 @@ export class PopupPool {
     n.el.textContent = text;
     n.el.dataset.kind = kind;
     n.el.style.display = 'block';
+    n.w = n.el.offsetWidth || 120;   // kept on screen: a call near the edge is not cut off
   }
 
   update(dt, camera, w, h) {
@@ -156,7 +157,8 @@ export class PopupPool {
       n.t += dt;
       if (n.t >= n.life) { n.life = 0; n.el.style.display = 'none'; continue; }
       this.v.copy(n.world).project(camera);
-      const x = (this.v.x * 0.5 + 0.5) * w;
+      const half = (n.w || 120) / 2 + 8;
+      const x = Math.min(Math.max((this.v.x * 0.5 + 0.5) * w, half), w - half);
       const y = (-this.v.y * 0.5 + 0.5) * h - n.t * 26;
       const p = n.t / n.life;
       const o = p < 0.12 ? p / 0.12 : p > 0.75 ? (1 - p) / 0.25 : 1;

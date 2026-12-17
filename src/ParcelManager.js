@@ -69,7 +69,7 @@ export class ParcelManager {
   maybeLeave(vesselPhase) {
     const st = this.state;
     if (st.totals.boats < PARCELS.notBeforeBoats) return false;
-    const chance = PARCELS.chance + (vesselPhase >= 2 ? PARCELS.phase2Bonus : 0);
+    const chance = (PARCELS.chance + (vesselPhase >= 2 ? PARCELS.phase2Bonus : 0)) * (1 + 0.5 * (st.levels.cooper || 0));
     if (Math.random() > chance) return false;
     const free = this.items.findIndex((i) => !i.active && !i.special);
     if (free < 0) return false;

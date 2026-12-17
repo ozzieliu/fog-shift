@@ -122,7 +122,7 @@ export class VisitorManager {
       if (walk(a.to, a.from)) {
         g.visible = false;
         this.active = null;
-        this.gap = VISITS.gapSecs;
+        this.gap = VISITS.gapSecs * (this.state?.levels?.school ? 0.6 : 1);
       }
     }
     a.f.halo.material.opacity = 0.65 + Math.sin(t * 5.1) * 0.08 + Math.sin(t * 11.7) * 0.05;

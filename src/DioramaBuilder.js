@@ -620,7 +620,7 @@ export class DioramaBuilder {
     const chand = this.makeHouse(0x3f5560, 1.35, 0x2f2b28);
     const sign = box(0.5, 0.18, 0.04, M.wood); sign.position.set(0, 0.85, 0.5); chand.add(sign);
     for (let i = 0; i < 3; i++) { const coil = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.04, 5, 10), tar); coil.rotation.x = Math.PI / 2; coil.position.set(-0.75, 0.05 + i * 0.08, 0.35); chand.add(coil); }
-    prop('chandlery', (l) => l.wick >= 3, at(chand, 8.3, 12.7, -0.2));
+    prop('chandlery', (l) => l.chandlery >= 1, at(chand, 8.3, 12.7, -0.2));
 
     const shed = new THREE.Group();
     const sb = box(1.1, 0.7, 0.8, M.greyWood); sb.position.y = 0.35; shed.add(sb);
@@ -634,7 +634,7 @@ export class DioramaBuilder {
     const cr = this.gableRoof(1.42, 0.45, 1.1, M.roof); cr.position.y = 0.8; coop.add(cr);
     for (let i = 0; i < 4; i++) { const b = this.barrel(); b.position.set(0.85, 0.16 + (i > 2 ? 0.3 : 0), -0.35 + (i % 3) * 0.32); coop.add(b); }
     coop.scale.setScalar(1.3); coop.userData.baseScale = 1.3;
-    prop('cooperage', (l) => l.harbour >= 2, at(coop, 11.4, 15.4, -0.25));
+    prop('cooperage', (l) => l.cooper >= 1, at(coop, 11.4, 15.4, -0.25));
 
     // West bank: the net loft (harbour 1), the schoolhouse (harbour 3)
     const loft = new THREE.Group();
@@ -643,12 +643,23 @@ export class DioramaBuilder {
     const net = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5), new THREE.MeshStandardMaterial({ color: 0x4a5a52, roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
     net.position.set(0, 0.5, 0.47); loft.add(net);
     loft.scale.setScalar(1.2); loft.userData.baseScale = 1.2;
-    prop('netloft', (l) => l.harbour >= 1, at(loft, -1.0, 15.6, 0.15));
+    prop('netloft', (l) => l.netloft >= 1, at(loft, -1.0, 15.6, 0.15));
 
     const school = this.makeHouse(0xc9c1ae, 1.45, 0x6b3a2c);
     const cup = box(0.22, 0.25, 0.22, M.white); cup.position.set(-0.2, 1.65, 0); school.add(cup);
     const cupRoof = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.25, 4), M.roof); cupRoof.position.set(-0.2, 1.9, 0); cupRoof.rotation.y = Math.PI / 4; school.add(cupRoof);
-    prop('school', (l) => l.harbour >= 3, at(school, -8.8, 15.4, 0.1));
+    prop('school', (l) => l.school >= 1, at(school, -8.8, 15.4, 0.1));
+
+    // The pilot's house: on the west bank looking out at the mouth, a flagstaff and a boat drawn up
+    const pilot = this.makeHouse(0x5d6d5a, 1.1, 0x2f2b28);
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.9, 5), M.wood); staff.position.set(0.85, 0.95, 0.2); pilot.add(staff);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), new THREE.MeshStandardMaterial({ color: 0xb03a2e, side: THREE.DoubleSide, roughness: 1 }));
+    flag.position.set(1.04, 1.75, 0.2); pilot.add(flag);
+    const pboat = box(0.3, 0.12, 0.9, M.wood); pboat.position.set(-0.8, 0.06, 0.5); pboat.rotation.y = 0.3; pilot.add(pboat);
+    prop('pilot', (l) => l.pilot >= 1, at(pilot, -1.6, 7.6, 0.2));
+    // more pilots: a second boat drawn up by the house
+    const pboat2 = box(0.3, 0.12, 0.9, M.wood); pboat2.position.set(-1.25, 0.06, 0.2); pboat2.rotation.y = 0.15; pilot.add(pboat2);
+    prop('pilot2', (l) => l.pilot >= 2, pboat2);
   }
 
   barrel() {

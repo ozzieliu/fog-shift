@@ -24,10 +24,10 @@ export class Wonders {
     this.buildDark();
     this.buildGlow();
     this.buildWreck();
-    this.nextWhale = rnd(45, 90);
-    this.nextDark = rnd(50, 100);
-    this.nextGlow = rnd(90, 160);
-    this.nextBolt = rnd(15, 35);
+    this.nextWhale = rnd(240, 420);
+    this.nextDark = rnd(120, 240);
+    this.nextGlow = rnd(60, 120);
+    this.nextBolt = rnd(25, 50);
     this._v = new THREE.Vector3();
   }
 
@@ -114,12 +114,12 @@ export class Wonders {
       this.scene.add(g);
       return { g, wings, gannet };
     };
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       const b = make(true);
       Object.assign(b, { cx: rnd(-4, 16), cz: rnd(-30, -16), rx: rnd(5, 9), rz: rnd(3, 5), y: rnd(3.5, 5.5), ph: rnd(0, 6.28), sp: rnd(0.12, 0.2) * (Math.random() < 0.5 ? -1 : 1), dive: -1 });
       this.birds.push(b);
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const b = make(false);
       // fulmars: low and stiff-winged along the cliffs of the head and the coast
       Object.assign(b, { cx: rnd(-8, 8), cz: rnd(-10, -4), rx: rnd(4, 7), rz: rnd(2, 3), y: rnd(1.4, 2.2), ph: rnd(0, 6.28), sp: rnd(0.18, 0.26) * (Math.random() < 0.5 ? -1 : 1), dive: -1, fulmar: true });
@@ -184,7 +184,7 @@ export class Wonders {
     if (!d.lit && this.beam.hits(d.x, d.z, 1.6)) {
       d.lit = true;
       this.h.popup(this._v.set(d.x, 3.5, d.z), 'No lights. Not stopping.', 'note');
-      if (!this.state.watch.r.some((r) => r.t.startsWith('Vessel, no lights'))) this.h.remark('Vessel, no lights, standing past. Did not answer.', true);
+      if (!this.state.watch.r.some((r) => r.t?.startsWith('Vessel, no lights'))) this.h.remark('Vessel, no lights, standing past. Did not answer.', true);
     }
     if (Math.abs(d.x) > 50) { d.t = -1; d.g.visible = false; }
   }
@@ -262,13 +262,13 @@ export class Wonders {
     this.h.flash(1);
     const delay = rnd(0.8, 2.6);
     setTimeout(() => this.h.audio?.thunder?.(), delay * 1000);
-    // After the first few flashes, one in three shows the wreck
+    // Rare, and not at first: only once the harbour is well used, and one flash in four
     w.shown++;
-    if (w.shown >= 2 && Math.random() < 0.38) {
+    if (w.shown >= 3 && (this.boats || 0) >= 60 && Math.random() < 0.25) {
       const [x, z] = w.spots[Math.floor(Math.random() * w.spots.length)];
       w.g.position.set(x, -0.15, z); w.g.rotation.set(0.25, rnd(0, 6.28), 0.18);
       w.g.visible = true; w.k = 1; w.held = 0; w.paid = false;
-      if (!this.state.watch.r.some((r) => r.t.startsWith('Lightning.'))) this.h.remark('Lightning. A wreck on the shoal where no wreck is. Then dark.', true);
+      if (!this.state.watch.r.some((r) => r.t?.startsWith('Lightning.'))) this.h.remark('Lightning. A wreck on the shoal where no wreck is. Then dark.', true);
     }
   }
 
@@ -298,23 +298,25 @@ export class Wonders {
 
   update(dt, t, opts) {
     this.t += dt;
+    this.boats = opts.boats || 0;
     this.updateBirds(dt, t);
     if (!opts.started) return;
     this.nextWhale -= dt;
-    if (this.nextWhale <= 0 && this.whale.t < 0) { this.startWhale(); this.nextWhale = rnd(80, 170); }
+    if (this.nextWhale <= 0 && this.whale.t < 0) { this.startWhale(); this.nextWhale = rnd(480, 720); }
     this.updateWhale(dt);
-    this.nextDark -= dt;
-    if (this.nextDark <= 0 && this.dark.t < 0) { this.startDark(); this.nextDark = rnd(70, 140); }
+    // Dark vessels only once the keeper has kept a few watches; rare after that
+    if ((opts.boats || 0) >= 40) this.nextDark -= dt;
+    if (this.nextDark <= 0 && this.dark.t < 0) { this.startDark(); this.nextDark = rnd(360, 600); }
     this.updateDark(dt, t);
     // The glow comes only once the keeper has something to see it with, and been told of the glass
     if (opts.glowOK) {
       this.nextGlow -= dt;
-      if (this.nextGlow <= 0 && this.glow.t < 0) { this.glow.t = 0; this.glow.told = false; this.nextGlow = rnd(140, 260); }
+      if (this.nextGlow <= 0 && this.glow.t < 0) { this.glow.t = 0; this.glow.told = false; this.nextGlow = rnd(240, 420); }
     }
     this.updateGlow(dt, t);
     if (opts.rain > 0.6) {
       this.nextBolt -= dt;
-      if (this.nextBolt <= 0) { this.bolt(); this.nextBolt = rnd(22, 55); }
+      if (this.nextBolt <= 0) { this.bolt(); this.nextBolt = rnd(50, 110); }
     }
     this.updateWreck(dt);
   }
