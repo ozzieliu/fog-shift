@@ -22,6 +22,10 @@ const CRAFT_SVG = {
   skiff: '<path d="M4 17 L37 17 L33 21 L8 21Z"/><rect x="21" y="2" width="1.3" height="15"/><path d="M20.6 3 L20.6 16 L9 16Z"/>',
   sailboat: '<path d="M3 17 L38 17 L34 21.5 L7 21.5Z"/><rect x="24" y="2" width="1.3" height="15"/><rect x="13" y="4" width="1.3" height="13"/><path d="M23.6 3 L23.6 16 L15 16Z"/><path d="M12.6 5 L12.6 16 L5 16Z"/>',
   schooner: '<path d="M2 17 L36 17 L39 15 L34 22 L6 22Z"/><rect x="15" y="1" width="1.2" height="16"/><rect x="25" y="2" width="1.2" height="15"/><path d="M14.7 2 L14.7 16 L6 16Z"/><path d="M24.7 3 L24.7 16 L17 16Z"/><path d="M26 4 L36 16 L26 16Z"/>',
+  handliner: '<path d="M3 16 L37 16 L33 21 L7 21Z"/><rect x="22" y="4" width="1.2" height="12"/><circle cx="13" cy="11" r="1.9"/><rect x="11.8" y="12.6" width="2.6" height="3.4"/><path d="M8 17 L4 23" stroke="currentColor" stroke-width="0.7" fill="none"/>',
+  lobster: '<path d="M2 13 L38 13 L32 19 L9 19Z"/><circle cx="20" cy="8.5" r="1.9"/><rect x="18.7" y="10" width="2.7" height="3.2"/><rect x="27" y="9.5" width="6" height="3.5"/><rect x="2" y="19" width="2.2" height="4" rx="1"/>',
+  diver: '<path d="M3 15 L37 15 L34 20 L6 20Z"/><rect x="17" y="9.5" width="6" height="5.5"/><circle cx="12" cy="10" r="1.8"/><circle cx="28" cy="10" r="1.8"/><circle cx="34" cy="22.5" r="1.6"/>',
+  oyster: '<rect x="4" y="15" width="32" height="5"/><circle cx="22" cy="10" r="1.9"/><rect x="20.7" y="11.5" width="2.7" height="3.5"/><path d="M24 12 L37 4" stroke="currentColor" stroke-width="1" fill="none"/>',
   packet: '<path d="M2 16 L38 16 L35 22 L5 22Z"/><rect x="12" y="11" width="16" height="5"/><rect x="18" y="4" width="3.4" height="7.5"/><rect x="31" y="3" width="1" height="13"/><rect x="7" y="6" width="1" height="10"/><circle cx="20" cy="2.6" r="1.6" opacity=".5"/>',
 };
 for (const k in CRAFT_SVG) CRAFT_SVG[k] = `<svg viewBox="0 0 40 24" aria-hidden="true">${CRAFT_SVG[k]}</svg>`;
@@ -114,7 +118,7 @@ export class UIController {
     const s = this.s;
     const esc = (t) => escapeHTML(String(t).replace(/'/g, '’'));
     // Columns: only ordinary craft that have been entered, in registry order
-    const cols = Object.entries(VESSELS).filter(([id, v]) => v.kind === 'ordinary' && s.seen[id]);
+    const cols = Object.entries(VESSELS).filter(([id, v]) => (v.kind === 'ordinary' || v.kind === 'worker') && s.seen[id]);
     let html = '<div class="ledger">';
     html += '<div class="lg-title"><b>Journal of Vessels</b> which passed by or in the vicinity of the Light-Station at <span class="hand">Haar Head</span></div>';
     const rows = s.journal.slice(-12);
@@ -150,7 +154,7 @@ export class UIController {
     const open = this.lgOpen && s.seen[this.lgOpen] ? VESSELS[this.lgOpen] : null;
     if (open) {
       const n = s.seen[this.lgOpen];
-      html += `<div class="lg-entry">${CRAFT_SVG[this.lgOpen] || ''}<div><b>${open.name}</b><span>${open.kind === 'ordinary' ? `${n} entered` : `seen ${n === 1 ? 'once' : n + ' times'}`}</span><p>${esc(open.entry.replace(/^[A-Z\u2019'’ ,]+\.\s*/, ''))}</p></div></div>`;
+      html += `<div class="lg-entry">${CRAFT_SVG[this.lgOpen] || ''}<div><b>${open.name}</b><span>${open.kind === 'ordinary' || open.kind === 'worker' ? `${n} entered` : `seen ${n === 1 ? 'once' : n + ' times'}`}</span><p>${esc(open.entry.replace(/^[A-Z\u2019'’ ,]+\.\s*/, ''))}</p></div></div>`;
     }
     html += `<div class="lg-foot">One line for each watch, dusk to ten. Strange sightings in red.${cols.length ? ' Touch a craft to read its entry.' : ''}</div></div>`;
     html += this.townsfolkHTML();

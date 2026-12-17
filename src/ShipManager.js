@@ -27,7 +27,7 @@ const SAFE_Z = 9;          // past this line a boat is in safe (paid)
 const CLEAR_Z = -21;       // an outgoing boat past this line is clear of the point (paid)
 const END_Z = 30;          // the inlet runs off screen; boats are removed here
 // Toy scale: small boats read larger than life so they can be aimed at on a phone
-const BOAT_SCALE = { raft: 1.6, canoe: 1.6, dory: 1.55, punt: 1.55, spritpunt: 1.5, gig: 1.45, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
+const BOAT_SCALE = { handliner: 1.4, lobster: 1.5, diver: 1.45, oyster: 1.45, raft: 1.6, canoe: 1.6, dory: 1.55, punt: 1.55, spritpunt: 1.5, gig: 1.45, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
 
 // ---------------------------------------------------------------------------
 // Reveal material: standard PBR + uniforms injected into the fog + colour code
@@ -127,16 +127,28 @@ function buildModel(type, u) {
     const h = new THREE.Mesh(new THREE.SphereGeometry(0.065 * s, 6, 5), skin);
     h.position.set(x, 0.43 * s, z); g.add(h);
   };
-  const mast = (x, h, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, h, 5), mat); m.position.set(x, h / 2 + 0.1, 0); g.add(m); };
-  const anim = { sails: [], paddles: [] };
+  const mast = (x, h, mat) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, h, 5), mat); m.position.set(x, h / 2 + 0.1, 0); g.add(m);
+    // A small pennant at the masthead, in the boat's own colour
+    if (mat === mastWood && h > 1.0) {
+      if (!paint.flag) paint.flag = revealMat(0x8e3b2a, u, { side: THREE.DoubleSide });
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.14, 0, -0.34, -0.07, 0], 3));
+      fg.computeVertexNormals();
+      const f = new THREE.Mesh(fg, paint.flag); f.position.set(x, h + 0.1, 0); g.add(f);
+    }
+  };
+  const anim = { sails: [], paddles: [], work: [] };
+  const workProp = (m) => { m.visible = false; anim.work.push(m); g.add(m); return m; };
   const sail = (x, h, w, mat, y0 = 0.35) => {
+    if (!paint.sail.includes(mat)) paint.sail.push(mat);
     const m = new THREE.Mesh(sailGeo(h, w), mat); m.position.set(x, y0, 0.01); g.add(m);
     anim.sails.push(m);
     return m;
   };
   // Gunwale trim and thwarts so hulls read as built boats, not blocks
   const trim = (len, w, y, bow = 0.12, stern = 0.7) => {
-    const t = new THREE.Mesh(hullGeo(len * 1.02, 0.045, w * 1.06, bow, stern), wood);
+    const t = new THREE.Mesh(hullGeo(len * 1.02, 0.045, w * 1.06, bow, stern), trimWood);
     t.position.y = y; g.add(t);
   };
   const oarPair = (x, y, len) => {
@@ -150,6 +162,10 @@ function buildModel(type, u) {
   const thwarts = (xs, w, y) => xs.forEach((x) => { const th = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, w * 0.85), wood); th.position.set(x, y, 0); g.add(th); });
   const wood = revealMat(0x6b4a2f, u);
   const darkWood = revealMat(0x4a3524, u);
+  // Paint a boat can carry in her own colours (set again each time she sails, see livery())
+  const mastWood = revealMat(0x4a3524, u);
+  const trimWood = revealMat(0x6b4a2f, u);
+  const paint = { hull: [], sail: [], mast: mastWood, trim: trimWood, flag: null };
   let lanternPos = new THREE.Vector3(0, 0.6, 0);
   let funnel = null;
 
@@ -165,7 +181,7 @@ function buildModel(type, u) {
       break;
     }
     case 'canoe': {
-      const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), revealMat(0xc9b48a, u));
+      const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), revealMat(0xc9b48a, u)); paint.hull.push(hull.material);
       hull.scale.set(0.85, 0.16, 0.2); hull.position.y = 0.04; g.add(hull);
       figure(-0.25, 0, 0.9);
       // Paddle on a pivot at the paddler's hands, so it can dig and pull
@@ -181,7 +197,7 @@ function buildModel(type, u) {
     case 'punt':
     case 'redpunt': {
       const col = type === 'redpunt' ? 0x8c2a1e : 0x51626b;
-      const hull = new THREE.Mesh(hullGeo(1.35, 0.26, 0.58, 0.3, 0.85), revealMat(col, u));
+      const hull = new THREE.Mesh(hullGeo(1.35, 0.26, 0.58, 0.3, 0.85), revealMat(col, u)); paint.hull.push(hull.material);
       hull.position.y = 0.06; g.add(hull);
       const thwart = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.5), wood); thwart.position.set(0, 0.2, 0); g.add(thwart);
       if (type === 'punt') { figure(-0.1, 0); figure(0.35, 0, 0.9); }
@@ -197,7 +213,7 @@ function buildModel(type, u) {
     }
     case 'dory': {
       // Flat bottom, strongly flared sides, sharp at both ends (tombstone stern)
-      const hull = new THREE.Mesh(hullGeo(1.45, 0.24, 0.5, 0.12, 0.3), revealMat(0x9a8a5c, u));
+      const hull = new THREE.Mesh(hullGeo(1.45, 0.24, 0.5, 0.12, 0.3), revealMat(0x9a8a5c, u)); paint.hull.push(hull.material);
       hull.position.y = 0.06; g.add(hull);
       trim(1.45, 0.56, 0.19, 0.12, 0.3); thwarts([-0.25, 0.25], 0.5, 0.17);
       figure(-0.25, 0); figure(0.25, 0);
@@ -206,10 +222,10 @@ function buildModel(type, u) {
       break;
     }
     case 'spritpunt': {
-      const hull = new THREE.Mesh(hullGeo(1.4, 0.27, 0.6, 0.3, 0.85), revealMat(0x6b5642, u));
+      const hull = new THREE.Mesh(hullGeo(1.4, 0.27, 0.6, 0.3, 0.85), revealMat(0x6b5642, u)); paint.hull.push(hull.material);
       hull.position.y = 0.06; g.add(hull);
       trim(1.4, 0.6, 0.2, 0.3, 0.85); thwarts([0.25], 0.6, 0.2);
-      mast(0.35, 1.05, darkWood);
+      mast(0.35, 1.05, mastWood);
       sail(0.34, 0.85, 0.62, revealMat(0xa48a66, u, { side: THREE.DoubleSide }), 0.3);
       // the sprit, set diagonally across the sail
       const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.95, 4), darkWood);
@@ -220,7 +236,7 @@ function buildModel(type, u) {
     }
     case 'gig': {
       // Long, narrow, black: four rowers and a passenger in the stern
-      const hull = new THREE.Mesh(hullGeo(2.1, 0.24, 0.48, 0.1, 0.55), revealMat(0x23242a, u));
+      const hull = new THREE.Mesh(hullGeo(2.1, 0.24, 0.48, 0.1, 0.55), revealMat(0x23242a, u)); paint.hull.push(hull.material);
       hull.position.y = 0.06; g.add(hull);
       trim(2.1, 0.48, 0.18, 0.1, 0.55); thwarts([-0.45, -0.1, 0.25, 0.6], 0.48, 0.16);
       for (const x of [-0.45, -0.1, 0.25, 0.6]) figure(x, 0, 0.85);
@@ -230,19 +246,19 @@ function buildModel(type, u) {
       break;
     }
     case 'skiff': {
-      const hull = new THREE.Mesh(hullGeo(1.9, 0.36, 0.75), revealMat(0x3f5a4a, u)); hull.position.y = 0.1; g.add(hull);
+      const hull = new THREE.Mesh(hullGeo(1.9, 0.36, 0.75), revealMat(0x3f5a4a, u)); paint.hull.push(hull.material); hull.position.y = 0.1; g.add(hull);
       trim(1.9, 0.75, 0.29); thwarts([-0.35, 0.3], 0.75, 0.26);
-      mast(0.25, 1.3, darkWood);
+      mast(0.25, 1.3, mastWood);
       sail(0.24, 1.0, 0.75, revealMat(0xb49a74, u, { side: THREE.DoubleSide }));
       figure(-0.5, 0.12); figure(-0.15, -0.15); figure(0.55, 0.1, 0.9);
       lanternPos.set(-0.85, 0.65, 0);
       break;
     }
     case 'sailboat': {
-      const hull = new THREE.Mesh(hullGeo(2.3, 0.4, 0.8), revealMat(0x7d3326, u)); hull.position.y = 0.12; g.add(hull);
+      const hull = new THREE.Mesh(hullGeo(2.3, 0.4, 0.8), revealMat(0x7d3326, u)); paint.hull.push(hull.material); hull.position.y = 0.12; g.add(hull);
       trim(2.3, 0.8, 0.33); thwarts([-0.4, 0.15, 0.7], 0.8, 0.29);
       const sailMat = revealMat(0xa8794a, u, { side: THREE.DoubleSide });
-      mast(0.45, 1.7, darkWood); mast(-0.45, 1.4, darkWood);
+      mast(0.45, 1.7, mastWood); mast(-0.45, 1.4, mastWood);
       sail(0.44, 1.35, 0.8, sailMat); sail(-0.46, 1.1, 0.7, sailMat);
       figure(-0.85, 0.1); figure(0.0, -0.15);
       lanternPos.set(-1.05, 0.7, 0);
@@ -252,11 +268,11 @@ function buildModel(type, u) {
     case 'stillwake': {
       const ghost = type === 'stillwake';
       const opts = ghost ? { transparent: true, opacity: 0.55, depthWrite: false, emissive: 0x3fbf9a, emissiveIntensity: 0.6 } : {};
-      const hull = new THREE.Mesh(hullGeo(3.4, 0.55, 1.0), revealMat(ghost ? 0x2c4b47 : 0x26313a, u, opts));
+      const hull = new THREE.Mesh(hullGeo(3.4, 0.55, 1.0), revealMat(ghost ? 0x2c4b47 : 0x26313a, u, opts)); paint.hull.push(hull.material);
       hull.position.y = 0.16; g.add(hull);
       if (!ghost) trim(3.4, 1.0, 0.44);
       const sailMat = revealMat(ghost ? 0x9fd6c5 : 0xcfc6b2, u, { side: THREE.DoubleSide, ...opts });
-      const spar = ghost ? revealMat(0x3c5a55, u, opts) : darkWood;
+      const spar = ghost ? revealMat(0x3c5a55, u, opts) : mastWood;
       mast(0.6, 2.6, spar); mast(-0.7, 2.9, spar);
       sail(0.58, 2.1, 1.1, sailMat, 0.5); sail(-0.72, 2.4, 1.25, sailMat, 0.5);
       // jib on the bowsprit
@@ -271,7 +287,7 @@ function buildModel(type, u) {
       break;
     }
     case 'packet': {
-      const hull = new THREE.Mesh(hullGeo(3.6, 0.6, 1.05, 0.15, 0.8), revealMat(0x1d1f22, u)); hull.position.y = 0.18; g.add(hull);
+      const hull = new THREE.Mesh(hullGeo(3.6, 0.6, 1.05, 0.15, 0.8), revealMat(0x1d1f22, u)); paint.hull.push(hull.material); hull.position.y = 0.18; g.add(hull);
       const stripe = new THREE.Mesh(hullGeo(3.62, 0.08, 1.07, 0.15, 0.8), revealMat(0xa52a20, u)); stripe.position.y = 0.0; g.add(stripe);
       const house = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 0.7), revealMat(0xe4ddcf, u)); house.position.set(-0.3, 0.68, 0); g.add(house);
       const f = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.8, 8), revealMat(0x22201f, u)); f.position.set(0.1, 1.2, 0); g.add(f);
@@ -285,6 +301,66 @@ function buildModel(type, u) {
       lanternPos.set(1.1, 1.75, 0);
       break;
     }
+    // ----- working boats -----
+    case 'handliner': {
+      const hull = new THREE.Mesh(hullGeo(1.7, 0.32, 0.68), revealMat(0x55624f, u)); hull.position.y = 0.08; g.add(hull);
+      trim(1.7, 0.68, 0.25); thwarts([-0.3, 0.3], 0.68, 0.23);
+      mast(0.35, 1.1, mastWood);
+      figure(-0.35, 0.18); figure(0.2, -0.18);
+      oarPair(-0.05, 0.3, 0.85);
+      // hand lines over the side, only while she works
+      for (const [x, z] of [[-0.35, 0.4], [0.2, -0.4]]) {
+        const line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.7, 3), darkWood);
+        line.position.set(x, 0.05, z * 1.3); line.rotation.x = z > 0 ? 0.5 : -0.5; workProp(line);
+      }
+      lanternPos.set(-0.75, 0.55, 0);
+      break;
+    }
+    case 'lobster': {
+      const hull = new THREE.Mesh(hullGeo(1.45, 0.24, 0.5, 0.12, 0.3), revealMat(0x8a7a52, u)); hull.position.y = 0.06; g.add(hull);
+      trim(1.45, 0.56, 0.19, 0.12, 0.3); thwarts([0], 0.5, 0.17);
+      figure(0, 0);
+      oarPair(0, 0.27, 0.8);
+      // a pot on the thwart, and buoys strung out round her while she hauls
+      const pot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.22), darkWood); pot.position.set(-0.45, 0.22, 0); g.add(pot);
+      const buoyMat = revealMat(0xb0442e, u);
+      for (const [x, z] of [[1.4, 0.9], [0.4, 1.6], [-1.1, 1.3], [1.7, -0.7]]) {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.22, 6), buoyMat); b.position.set(x, 0.06, z); workProp(b);
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.25, 3), darkWood); st.position.set(x, 0.25, z); workProp(st);
+      }
+      lanternPos.set(0.6, 0.4, 0);
+      break;
+    }
+    case 'diver': {
+      const hull = new THREE.Mesh(hullGeo(1.6, 0.3, 0.72, 0.3, 0.85), revealMat(0x4a4f55, u)); hull.position.y = 0.07; g.add(hull);
+      trim(1.6, 0.72, 0.24, 0.3, 0.85);
+      // the air pump, a box with a wheel either side, and two men to turn it
+      const pump = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.3), revealMat(0x6b2f22, u)); pump.position.set(0.1, 0.3, 0); g.add(pump);
+      for (const z of [-0.18, 0.18]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.02, 4, 10), revealMat(0x8a8a86, u)); w.position.set(0.1, 0.34, z); g.add(w); }
+      figure(-0.25, 0.2); figure(0.45, -0.2);
+      oarPair(-0.3, 0.27, 0.85);
+      const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4), revealMat(0x2a2a2c, u));
+      hose.position.set(0.3, 0.05, 0.55); hose.rotation.x = 0.9; workProp(hose);
+      // the helmet, just awash, before he goes down
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), revealMat(0xb07a3a, u, { metalness: 0.5, roughness: 0.4 })); helm.position.set(0.35, 0.02, 0.95); workProp(helm);
+      lanternPos.set(-0.7, 0.5, 0);
+      break;
+    }
+    case 'oyster': {
+      // a flat scow, square at both ends
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.2, 0.8), revealMat(0x6b5a44, u)); hull.position.y = 0.05; g.add(hull);
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.04, 0.84), trimWood); tr.position.y = 0.16; g.add(tr);
+      for (let i = 0; i < 2; i++) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 8), wood); bar.position.set(-0.55 + i * 0.25, 0.27, 0.2); g.add(bar); }
+      figure(0.3, 0);
+      const rake = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.8, 4), darkWood); rake.position.set(0.55, 0.3, 0.45); rake.rotation.x = 1.0; g.add(rake);
+      anim.paddles.push({ p: rake, axis: 'x', amp: 0.15 });
+      // stakes marking the beds
+      for (const [x, z] of [[1.6, 1.0], [-1.4, 1.2], [1.8, -1.1], [-1.5, -1.0], [0.1, 1.6]]) {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.55, 4), darkWood); st.position.set(x, 0.15, z); workProp(st);
+      }
+      lanternPos.set(-0.75, 0.45, 0);
+      break;
+    }
     default: break;
   }
   // A real lantern where the glow sits; it brightens with the reveal when she is lit
@@ -295,10 +371,37 @@ function buildModel(type, u) {
   const outer = new THREE.Group();
   g.scale.setScalar(sc);
   outer.add(g);
-  return { group: outer, lanternPos: lanternPos.multiplyScalar(sc), funnel: funnel && funnel.multiplyScalar(sc), anim };
+    for (const k of ['hull', 'sail']) paint[k] = paint[k].map((m) => ({ m, base: m.color.clone() }));
+  paint.mastBase = mastWood.color.clone(); paint.trimBase = trimWood.color.clone();
+  return { group: outer, lanternPos: lanternPos.multiplyScalar(sc), funnel: funnel && funnel.multiplyScalar(sc), anim, paint };
 }
 
 // ---------------------------------------------------------------------------
+// Liveries: each boat that sails gets her own touch of colour. Muted, the way
+// outport boats were painted from whatever the store had: a tinge, never bright.
+// ---------------------------------------------------------------------------
+const PAINT = {
+  hull: [0x8e3b2a, 0x4d6273, 0x51603f, 0xb08a3c, 0x2a2a2c, 0xd9d3c4, 0x6b3a4a],
+  trim: [0xd9d3c4, 0xb08a3c, 0x8e3b2a, 0x3f5a4a, 0x4d6273, 0x6b4a2f],
+  sail: [0xb49a74, 0x9a5a3a, 0xa8a49a, 0xb89a5a, 0xcfc6b2, 0x8a6a52],
+  mast: [0x4a3524, 0xd9d3c4, 0xb08a3c, 0x5d6d5a, 0x2a2a2c],
+  flag: [0x8e3b2a, 0x3f5a7a, 0xb08a3c, 0x51603f, 0xd9d3c4, 0x6b3a4a],
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const _c = new THREE.Color();
+function livery(s) {
+  const p = s.paint;
+  if (!p || s.type === 'redpunt' || s.type === 'stillwake' || s.type === 'packet') return;
+  const hullK = Math.random() < 0.35 ? 0 : 0.2 + Math.random() * 0.25;   // some keep their own colour
+  const hc = pick(PAINT.hull);
+  for (const { m, base } of p.hull) m.color.copy(base).lerp(_c.setHex(hc), hullK);
+  const sc = pick(PAINT.sail);
+  for (const { m, base } of p.sail) m.color.copy(base).lerp(_c.setHex(sc), 0.55);
+  p.trim.color.copy(p.trimBase).lerp(_c.setHex(pick(PAINT.trim)), 0.5);
+  p.mast.color.copy(p.mastBase).lerp(_c.setHex(pick(PAINT.mast)), 0.6);
+  if (p.flag) p.flag.color.setHex(pick(PAINT.flag));
+}
+
 let NEXT_ID = 1;
 
 export class ShipManager {
@@ -325,16 +428,19 @@ export class ShipManager {
       glow.scale.setScalar(1.2);
       glow.position.copy(m.lanternPos);
       m.group.add(glow);
-      s = { type, u, group: m.group, glow, funnel: m.funnel, lanternPos: m.lanternPos, anim: m.anim, stroke: Math.random() * 6 };
+      s = { type, u, group: m.group, glow, funnel: m.funnel, lanternPos: m.lanternPos, anim: m.anim, paint: m.paint, stroke: Math.random() * 6 };
       this.scene.add(s.group);
     }
     s.group.visible = true;
     s.u.reveal.value = 0; s.u.dissolve.value = 0;
+    livery(s);
     return s;
   }
 
   release(s) {
     s.group.visible = false;
+    if (s.ring) s.ring.visible = false;
+    for (const m of s.anim?.work || []) m.visible = false;
     (this.pools[s.type] ||= []).push(s);
   }
 
@@ -359,10 +465,17 @@ export class ShipManager {
    * Route finding: nudge waypoints until the whole curve keeps clear of land
    * (the shore, Haar Head and the rock islets). The first and last points stay.
    */
-  safeRoute(pts, size = 1) {
+  safeRoute(pts, size = 1, skipSpot = null) {
+    // Boats at work are treated like a little island: routes bend round them
+    const spots = this.ships.filter((o) => o.kind === 'worker' && o.spot && o.spot !== skipSpot && (o.mode === 'working' || o.mode === 'toWork')).map((o) => o.spot);
+    const field = (x, z) => {
+      let f = landField(x, z);
+      for (const [sx, sz] of spots) f = Math.max(f, 1.2 - Math.hypot(x - sx, z - sz) * 0.6);
+      return f;
+    };
     const grad = (x, z) => {
       const e = 0.5;
-      return [landField(x + e, z) - landField(x - e, z), landField(x, z + e) - landField(x, z - e)];
+      return [field(x + e, z) - field(x - e, z), field(x, z + e) - field(x, z - e)];
     };
     for (let iter = 0; iter < 20; iter++) {
       const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
@@ -371,7 +484,7 @@ export class ShipManager {
         const u = i / 80;
         const p = c.getPointAt(u);
         const clear = p.z > 3 ? 1.3 : 2.0 + 0.35 * size;    // the inlet is narrow; the open sea is not; big hulls want more room
-        const f = landField(p.x, p.z) + clear;
+        const f = (p.z < -5 ? field(p.x, p.z) : landField(p.x, p.z)) + clear;
         if (f > 0 && f > worstF) { worstF = f; worst = p; worstU = u; }
       }
       if (!worst) return pts;
@@ -480,9 +593,19 @@ export class ShipManager {
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       // Boats already in safe (sailing on up the inlet, off screen) don't hold a place on the water
-      const out = this.ships.filter((x) => !x.paid).length;
+      const out = this.ships.filter((x) => !x.paid && x.mode !== 'working').length;   // boats at work hold no place in the traffic
       if (out < st.maxBoats() && this.ships.length < st.maxBoats() + 4) this.spawn(undefined, st.totals.boats + this.ships.length < 2);
       this.spawnT = st.spawnInterval() * (0.7 + Math.random() * 0.6);
+    }
+    // Working boats go out from the harbour in Phase 2, a few at a time
+    this.workT = (this.workT ?? 20) - dt;
+    if (this.workT <= 0) {
+      this.workT = 25 + Math.random() * 25;
+      const maxW = st.phase >= 2 ? Math.min(4, st.levels.harbour - 1) : 0;
+      // launch only when the upper inlet is clear, so she doesn't crowd a boat going out
+      const busy = this.ships.some((x) => x.alive && x.pos.z > 11);
+      if (busy) this.workT = 4;
+      else if (this.ships.filter((x) => x.kind === 'worker').length < maxW) this.spawnWorker();
     }
     this.separate();
     for (const s of this.ships) this.updateShip(s, dt, t);
@@ -516,7 +639,12 @@ export class ShipManager {
         if (aAhead < 0.2 && bAhead < 0.2 && d > minD) continue;                      // moving apart
         let y, o;
         // Harbour rule: near the inlet, boats going out wait for boats coming in
-        if (a.mode !== b.mode && Math.min(a.pos.z, b.pos.z) > -6) { y = a.mode === 'leaving' ? a : b; o = y === a ? b : a; }
+        const inA = a.mode === 'approach' || a.mode === 'home', inB = b.mode === 'approach' || b.mode === 'home';
+        // A boat at work holds her spot; the other goes round
+        if (a.mode === 'working' || b.mode === 'working') { y = a.mode === 'working' ? b : a; o = y === a ? b : a; if (y.mode === 'working') continue; }
+        // Going out to work, she gives way to everyone under way
+        else if ((a.mode === 'toWork') !== (b.mode === 'toWork') && Math.min(a.pos.z, b.pos.z) > -6) { y = a.mode === 'toWork' ? a : b; o = y === a ? b : a; }
+        else if (inA !== inB && Math.min(a.pos.z, b.pos.z) > -6) { y = inA ? b : a; o = y === a ? b : a; }
         else if (aAhead > 0.2 && bAhead <= 0.2) { y = a; o = b; }
         else if (bAhead > 0.2 && aAhead <= 0.2) { y = b; o = a; }
         else if (a.lit !== b.lit) { y = a.lit ? b : a; o = y === a ? b : a; }        // the lit boat has right of way
@@ -562,8 +690,9 @@ export class ShipManager {
     // the inlet (out of sight) while a big ship is coming in, then follows her out.
     const big = (o) => o.alive && o.vanishT === 0 && o.def.size >= 1.3;
     for (const s of list) {
-      if (!big(s)) continue;
-      if (s.mode === 'leaving' && s.pos.z > 22) {
+      // anything going out waits up the inlet while a big ship comes in; working boats too
+      if (!big(s) && s.mode !== 'toWork' && !(s.mode === 'leaving' && s.def.size >= 1.1)) continue;
+      if ((s.mode === 'leaving' || s.mode === 'toWork') && s.pos.z > 22) {
         // waiting up the inlet while a big ship is inside it, coming in
         if (list.some((o) => o !== s && big(o) && o.mode === 'approach' && o.pos.z > 0 && o.pos.z < s.pos.z - 3)) s.brake = 0;
       }
@@ -604,25 +733,26 @@ export class ShipManager {
     // --- speed: crawl unlit, make way lit. Once paid, they go about their business.
     const base = s.def.speed;
     // Unlit, they creep: quicker with pilots on the water, and outgoing boats know the way out
-    let want = s.lit ? base * st.litMult() : base * st.wx.unlit * (1 + 0.15 * st.levels.pilot) * (s.mode === 'leaving' ? 1.5 + 0.25 * st.levels.chandlery : 1);
+    let want = s.lit ? base * st.litMult() : base * st.wx.unlit * (1 + 0.15 * st.levels.pilot) * (s.mode === 'leaving' || s.mode === 'toWork' ? 1.5 + 0.25 * st.levels.chandlery : 1);
     // Out beyond the lamp's reach boats make honest way; it is the last stretch,
     // in the thick of it by the coast, where they need the light
     if (!s.lit && !s.paid && s.pos.z < -6) {
       const d = Math.hypot(s.pos.x - this.beam.origin.x, s.pos.z - this.beam.origin.z);
       want *= 1 + 1.4 * THREE.MathUtils.clamp((d - st.reach() - 2) / 6, 0, 1);
     }
-    if (s.paid) want = base * 2;
+    if (s.paid || (s.mode === 'toWork' && s.pos.z > 2)) want = base * 2;   // in safe, or up the inlet going out to work
     if (s.vanishT > 0) want *= 0.3;
     want *= s.brake;
     s.speed += (want - s.speed) * Math.min(1, dt * (want > s.speed ? 2.2 : 1.5));
 
     // --- movement along the curve
-    const step = s.speed * dt;
+    const step = s.mode === 'working' ? 0 : s.speed * dt;
     s.u_ = Math.min(1, s.u_ + step / s.length);
     if (!s.paid) { s.totalDist += step; if (s.lit) s.litDist += step; }
     this.place(s, t);
     if (s.passing && s.u_ > 0.96 && s.vanishT === 0) this.startVanish(s, 'gone');
-    if (s.u_ >= 1) s.alive = false;
+    if (s.kind === 'worker') this.updateWork(s, dt);
+    else if (s.u_ >= 1) s.alive = false;
 
     // --- giving way: ease toward a side offset while yielding, back to the line after.
     // The offset moves slowly (never faster than a third of the boat's speed), so it reads as steering.
@@ -741,6 +871,88 @@ export class ShipManager {
     s.length = s.curve.getLength();
     s.u_ = 0;
     this.events.lured?.(s);
+  }
+
+  // ----- working boats --------------------------------------------------------
+  /** Send a working boat out from the harbour to a free spot for her trade. */
+  spawnWorker() {
+    const st = this.state;
+    const types = Object.entries(VESSELS).filter(([, v]) => v.kind === 'worker' && (v.minHarbour || 0) <= st.levels.harbour).map(([id]) => id);
+    if (!types.length) return null;
+    // the trade with fewest boats out goes next
+    types.sort((a, b) => this.ships.filter((x) => x.type === a).length - this.ships.filter((x) => x.type === b).length || Math.random() - 0.5);
+    for (const type of types) {
+      const def = VESSELS[type];
+      const free = def.spots.filter(([x, z]) => !this.ships.some((o) => o.kind === 'worker' && o.spot && o.spot[0] === x && o.spot[1] === z));
+      if (!free.length) continue;
+      const spot = free[Math.floor(Math.random() * free.length)];
+      const s = this.spawn(type, false, true);
+      const pts = this.inletPath(outLane(def.size), [END_Z, 22, 15, 8]);
+      // out of the mouth on the east side, the way boats leave, then across to her spot
+      pts.push(V3(inletCentreX(2) + 1.6, 1), V3(8 + Math.random() * 2, -7));
+      const [sx, sz] = spot;
+      if (sx < 4) pts.push(V3((8 + sx) / 2, Math.min(sz, -7) - 3));
+      pts.push(V3(sx, sz));
+      s.curve = new THREE.CatmullRomCurve3(this.safeRoute(pts, def.size, spot), false, 'centripetal');
+      s.length = s.curve.getLength();
+      Object.assign(s, { mode: 'toWork', u_: 0, spot, work: 0, workLit: 0, workCalled: false, revealFloor: 0.7 });
+      this.place(s, 0);
+      return s;
+    }
+    return null;
+  }
+
+  updateWork(s, dt) {
+    const def = s.def;
+    if (s.mode === 'toWork' && s.u_ >= 0.999) {
+      s.mode = 'working';
+      for (const m of s.anim.work) m.visible = true;
+      this.events.workStart?.(s);
+    }
+    if (s.mode === 'working') {
+      const k = s.lit ? 3 : 1;
+      s.work += dt * k; if (s.lit) s.workLit += dt * k;
+      if (s.lit && !s.workCalled) { s.workCalled = true; this.events.workLit?.(s); }
+      // the diver's air comes up in bubbles; the others make a little stir
+      if (Math.random() < dt * (def.job === 'dive' ? 6 : 1.5) * k) this.particles.wisps(s.pos.x + (Math.random() - 0.3) * 1.2, s.pos.z + 0.9 + Math.random() * 0.6, 1, [0.75, 0.85, 0.9]);
+      this.workRing(s, s.work / def.work);
+      if (s.work >= def.work) this.goHome(s);
+    }
+    if (s.mode === 'home' && !s.paid && s.pos.z > SAFE_Z) {
+      s.paid = true;
+      this.events.workHome?.(s, s.work > 0 ? s.workLit / s.work : 0);
+    }
+    if (s.mode !== 'working' && s.mode !== 'toWork' && s.u_ >= 1) { s.alive = false; if (s.ring) s.ring.visible = false; }
+  }
+
+  goHome(s) {
+    s.mode = 'home';
+    for (const m of s.anim.work) m.visible = false;
+    if (s.ring) s.ring.visible = false;
+    const p0 = s.base.clone();
+    const pts = [p0, V3((p0.x + 2) / 2, Math.min(-4, (p0.z - 3) / 2)), V3(2.0, -3)];
+    pts.push(...this.inletPath(inLane(s.def.size), [2, 5, 8, 15, 22, END_Z]));
+    s.curve = new THREE.CatmullRomCurve3(this.safeRoute(pts, s.def.size), false, 'centripetal');
+    s.length = s.curve.getLength();
+    s.u_ = 0; s.everLit = false; s.lit = false; s.litDist = 0; s.totalDist = 0;
+  }
+
+  /** A faint ring on the water round a working boat: how far through her work she is. */
+  workRing(s, f) {
+    if (!s.ring) {
+      s.ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.4, 40, 1, 0, 0.01), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
+      s.ring.rotation.x = -Math.PI / 2;
+      this.scene.add(s.ring);
+      s.ringF = -1;
+    }
+    s.ring.visible = true;
+    s.ring.position.set(s.pos.x, 0.06, s.pos.z);
+    s.ring.material.opacity = s.lit ? 0.7 : 0.35;
+    if (Math.abs(f - s.ringF) > 0.02) {
+      s.ringF = f;
+      s.ring.geometry.dispose();
+      s.ring.geometry = new THREE.RingGeometry(1.25 * s.def.size, 1.4 * s.def.size, 40, 1, Math.PI / 2, -Math.max(0.01, Math.min(1, f)) * Math.PI * 2);
+    }
   }
 
   /** Number of boats currently making slow way unlit (for hints). */

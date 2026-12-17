@@ -189,6 +189,24 @@ const events = {
     if (!state.flags.prism) parcels.placeCrate();
     if (state.totals.tokens === 2) say('secondToken');
   },
+  // ----- working boats -----
+  workStart(s) {
+    if (once('firstWorker')) ui.notice(`A ${s.def.name.toLowerCase()} has gone out to work. Put the lamp on her while she works and she works three times as fast.`, 8);
+  },
+  workLit(s) {
+    popups.show(above(s), callFor(CRAFT_CALLS.work[s.def.job] || ['Working'], 'work'), 'lit');
+    audio.craftCall(s.type);
+  },
+  workHome(s, share) {
+    const reward = Math.max(1, Math.round(s.def.reward * (s.cargo || 1) * (0.7 + 0.8 * share) * (1 + 0.1 * state.levels.netloft) * state.wx.reward));
+    state.addCoins(reward);
+    state.totals.boats++;
+    state.boatsTonight++;
+    state.markSeen(s.type);
+    state.tally(s.type);
+    popups.show(above(s), `${callFor(CRAFT_CALLS.home[s.def.job] || CRAFT_CALLS.in, 'home')}. +${reward} coin`, 'coin');
+    audio.shipsBell(share > 0.25);
+  },
   lured(s) {
     popups.show(above(s, 2), 'She turns for the harbour', 'note');
     if (once('firstLured')) state.remark('Schooner, no wake. Turned her in with the green glass.', true);

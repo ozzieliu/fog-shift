@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: 'Kirkwall', number: 12, stage: 'alpha' };
+export const BUILD = { name: "St. John's", number: 13, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
@@ -90,6 +90,20 @@ export const VESSELS = {
   packet:   { phase: 2, kind: 'ordinary', weight: 1, speed: 0.48, reward: 58, size: 1.9,
               name: 'Mail packet', plural: 'Mail packets',
               entry: 'COASTAL MAIL PACKET. Iron steamer, one funnel. Calls when the schedule says and the fog permits. Mostly the fog.' },
+  // Working boats (Phase 2): they go out, work a spot, and come home with a catch.
+  // Lit while they work, they work three times as fast.
+  handliner:{ phase: 2, minHarbour: 3, kind: 'worker', weight: 0, speed: 0.5, reward: 30, size: 1.2, work: 70,
+              name: 'Handliner', plural: 'Handliners', job: 'fish', spots: [[-8, -13], [-7, -14.8]],
+              entry: 'HANDLINER. Open boat, two men, lines over the side in the lee of Haar Head. Comes home when the fish stop or the light says so.' },
+  lobster:  { phase: 2, minHarbour: 3, kind: 'worker', weight: 0, speed: 0.48, reward: 26, size: 1.1, work: 60,
+              name: 'Lobster dory', plural: 'Lobster dories', job: 'pots', spots: [[12.5, -11], [7.5, -12.5], [13, -15]],
+              entry: 'LOBSTER DORY. One man, a string of pots on painted buoys round the rock. Hauls by hand, and by lamplight when it is given.' },
+  diver:    { phase: 2, minHarbour: 4, kind: 'worker', weight: 0, speed: 0.45, reward: 48, size: 1.25, work: 90,
+              name: 'Diving boat', plural: 'Diving boats', job: 'dive', spots: [[9, -19.5], [2.5, -23]],
+              entry: 'DIVING BOAT. A punt with an air pump and two men to turn it, and a third man down on the wreck in a copper helmet. Salvage, by the pound.' },
+  oyster:   { phase: 2, minHarbour: 5, kind: 'worker', weight: 0, speed: 0.42, reward: 36, size: 1.15, work: 80,
+              name: 'Oyster scow', plural: 'Oyster scows', job: 'rake', spots: [[12.5, 1.6], [14.5, 0]],
+              entry: 'OYSTER SCOW. Flat as a door, worked with a long rake over the beds off the beach. Slow, patient, and paid by the barrel.' },
   // Strange visitors
   redpunt:  { phase: 1, kind: 'token',  weight: 0, speed: 0.36, reward: 0, curio: 1, size: 1.1,
               name: 'The red punt',
@@ -102,7 +116,7 @@ export const VESSELS = {
 // What a boat's crew does when the light finds her, by how she is driven,
 // and the short words over a boat come in or gone out (never the same twice running)
 export const CRAFT_CALLS = {
-  how: { raft: 'pole', canoe: 'paddle', dory: 'oar', punt: 'oar', gig: 'oar', spritpunt: 'sail', skiff: 'sail', sailboat: 'sail', schooner: 'sail', packet: 'steam' },
+  how: { handliner: 'oar', lobster: 'oar', diver: 'oar', oyster: 'pole', raft: 'pole', canoe: 'paddle', dory: 'oar', punt: 'oar', gig: 'oar', spritpunt: 'sail', skiff: 'sail', sailboat: 'sail', schooner: 'sail', packet: 'steam' },
   lit: {
     pole:   ['Making way', 'Poling in', 'Leaning on the pole'],
     paddle: ['Making way', 'Paddling hard', 'Digging in'],
@@ -111,6 +125,8 @@ export const CRAFT_CALLS = {
     steam:  ['Making way', 'Full ahead', 'Steam up'],
   },
   quick: ['Quick passage', 'Smart passage', 'In handsomely'],
+  home: { fish: ['Fish in', 'A good catch', 'Holds full'], pots: ['Pots hauled', 'Lobsters in'], dive: ['Up from the wreck', 'Salvage in'], rake: ['Oysters in', 'Barrels full'] },
+  work: { fish: ['Lines down', 'Fish on'], pots: ['Hauling', 'Pots up'], dive: ['Pumping', 'Diver down'], rake: ['Raking', 'Working the beds'] },
   in:  ['In safe', 'Safe in', 'Inside the point', 'In under the light', 'Home'],
   out: ['Clear of the point', 'Away to sea', 'Out past the head', 'Clear and away'],
 };
