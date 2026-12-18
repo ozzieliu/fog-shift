@@ -11,7 +11,7 @@ import { SaveManager } from './SaveManager.js';
 import { AudioEngine } from './AudioEngine.js';
 import { DioramaBuilder } from './DioramaBuilder.js';
 import { BeamSystem } from './BeamSystem.js';
-import { ShipManager } from './ShipManager.js';
+import { ShipManager, HAAR as SHIP_HAAR } from './ShipManager.js';
 import { ParticlePool, PopupPool } from './ParticlePool.js';
 import { UIController } from './UIController.js';
 import { BUILD, LINES, LOG, UI, VESSELS, PARCELS, PARCEL_LETTERS, PARCEL_ODD, VISIT_LINES, LETTER_SET_LINES, TOWN_NAMES, WEATHER, CRAFT_CALLS } from './config.js';
@@ -582,6 +582,7 @@ function step(dt) {
   diorama.haarVeil.material.uniforms.uDensity.value = haarNow;
   diorama.haarVeil.visible = haarNow > 0.01;
   diorama.haarBank = haarNow * 0.3;
+  SHIP_HAAR.value = haarNow;
   diorama.setBeam(beam.origin, beam.angle, state.halfWidth(), beam.reachNow || state.reach(), dt);
   diorama.update(dt, t);
   wonders.update(dt, t, { started, glowOK: state.levels.lens > 0, boats: state.totals.boats, rain: weather.mix.rain, wind: weather.mix.wind, wx: weather.kind });

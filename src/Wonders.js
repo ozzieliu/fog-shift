@@ -250,9 +250,14 @@ export class Wonders {
     const r = this.rock, o = this.beam.origin;
     const dx = o.x - r.x, dz = o.z - r.z, dl = Math.hypot(dx, dz);
     const hit = this.beam.hits(r.x + dx / dl * r.r * 0.9, r.z + dz / dl * r.r * 0.9, 0.9, true);
+    const glass = hit && (hit.includes('seaglass') || hit.includes('heather'));
+    // Coloured glass has to be held on it: a passing sweep doesn't do it
+    g.hold = glass ? (g.hold || 0) + dt : 0;
+    g.spr.material.opacity = g.k * pulse * (1 + Math.min(1, (g.hold || 0) / 3) * 0.8);
     if (!hit) return;
-    if (hit.includes('seaglass') || hit.includes('heather')) {
-      g.t = -1;
+    if (glass && g.hold < 3) return;
+    if (glass) {
+      g.t = -1; g.hold = 0;
       this.h.curio(1, this._v.set(r.x, 2.4, r.z));
       this.h.remark('Red light on the rock. Turned the green glass on it. Gone.', true);
       this.h.audio?.vanish?.();

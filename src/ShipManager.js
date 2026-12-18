@@ -27,18 +27,21 @@ const SAFE_Z = 9;          // past this line a boat is in safe (paid)
 const CLEAR_Z = -21;       // an outgoing boat past this line is clear of the point (paid)
 const END_Z = 30;          // the inlet runs off screen; boats are removed here
 // Toy scale: small boats read larger than life so they can be aimed at on a phone
-const BOAT_SCALE = { handliner: 1.4, lobster: 1.5, diver: 1.45, oyster: 1.45, raft: 1.6, canoe: 1.6, dory: 1.55, punt: 1.55, spritpunt: 1.5, gig: 1.45, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
+const BOAT_SCALE = { handliner: 1.4, lobster: 1.5, diver: 1.45, oyster: 1.45, raft: 1.3, canoe: 1.6, dory: 1.55, punt: 1.55, spritpunt: 1.5, gig: 1.45, redpunt: 1.55, skiff: 1.35, sailboat: 1.25, schooner: 1.0, stillwake: 1.0, packet: 1.0 };
 
 // ---------------------------------------------------------------------------
 // Reveal material: standard PBR + uniforms injected into the fog + colour code
 // ---------------------------------------------------------------------------
+/** How thick the haar is over the water (0..1), set each frame by main. Unlit boats go grey in it; the lamp brings them out. */
+export const HAAR = { value: 0 };
 function revealMat(color, u, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: true, ...opts });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uReveal = u.reveal;
     shader.uniforms.uDissolve = u.dissolve;
     shader.uniforms.uGhost = u.ghost;
-    shader.fragmentShader = 'uniform float uReveal;\nuniform float uDissolve;\nuniform float uGhost;\n' + shader.fragmentShader
+    shader.uniforms.uHaar = HAAR;
+    shader.fragmentShader = 'uniform float uReveal;\nuniform float uDissolve;\nuniform float uGhost;\nuniform float uHaar;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         // Silhouette in the fog until the light finds her
         diffuseColor.rgb *= mix(0.3, 1.0, uReveal);
@@ -50,6 +53,8 @@ function revealMat(color, u, opts = {}) {
       .replace('#include <fog_fragment>', `#ifdef USE_FOG
           float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
           gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor * (0.72 - 0.6 * uReveal) );
+          // Thick haar swallows an unlit boat to a grey shape; the lamp brings her out
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * 0.82, uHaar * 0.72 * (1.0 - smoothstep(0.7, 0.98, uReveal)) );  // only the lamp itself (reveal near 1) shows her
         #endif
         // A ghost hull has a cold rim
         if (uGhost > 0.0) {
@@ -57,7 +62,7 @@ function revealMat(color, u, opts = {}) {
           gl_FragColor.rgb += vec3(0.45, 0.95, 0.8) * pow(rim, 2.0) * uGhost * uReveal;
         }`);
   };
-  m.customProgramCacheKey = () => 'reveal-v1';
+  m.customProgramCacheKey = () => 'reveal-v2';
   return m;
 }
 
