@@ -388,6 +388,7 @@ export class DioramaBuilder {
     const door = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshStandardMaterial({ color: 0x5a2a20, roughness: 0.8 }));
     onTower(door, dA, 0.33 + 0.1, 0.22);
     const step = box(0.42, 0.08, 0.2, M.stone); onTower(step, dA, 0.04 + 0.1, 0.3);
+    { const nA = dA, r = rAt(0.5) + 0.33; this.doorWorld = new THREE.Vector3(x + Math.cos(nA) * r, base - 0.1 + 0.5, z + Math.sin(nA) * r); this.doorWorld.angle = nA; }
     // Small windows climbing the tower in a spiral, as the stair inside turns
     const winMat = new THREE.MeshStandardMaterial({ color: 0x2a2622, emissive: 0xffa040, emissiveIntensity: 0.35, roughness: 0.6 });
     this.towerWinMat = winMat;

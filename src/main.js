@@ -252,36 +252,81 @@ function openPrism(i) {
   ui.markBadge?.('lens');
   saves.save();
 }
+/**
+ * The next letter: each sender's letters come in the order written, so a
+ * story told across four letters reads right. Senders take turns at random.
+ */
+function nextLetter(from = null) {
+  const heads = [];
+  for (const who of Object.keys(TOWN_NAMES)) {
+    if (from && !from.includes(who)) continue;
+    const l = PARCEL_LETTERS.find((x) => x.who === who && !state.flags['letter_' + x.id]);
+    if (l && (l.phase || 1) <= state.phase) heads.push(l);
+  }
+  return heads.length ? heads[Math.floor(Math.random() * heads.length)] : null;
+}
+const LETTER_WAYS = {
+  parcel: { pop: 'A letter', log: 'Parcel. Letter from' },
+  bottle: { pop: 'A letter in a bottle', log: 'Bottle on the beach. Letter from' },
+  door:   { pop: 'A letter on the door', log: 'Pinned to the door. Letter from' },
+};
+// Who sends letters which way: anyone by parcel or the door, but only Ezra and Kit by bottle
+const BOTTLE_FROM = ['ezra', 'kit'];
+function deliverLetter(l, pos, way = 'parcel') {
+  const w = LETTER_WAYS[way];
+  state.flags['letter_' + l.id] = true;
+  const c = Math.max(5, Math.round(state.avgReward() * 3));
+  state.addCoins(c);
+  popups.show(pos, `${w.pop}. +${c} coin`, 'coin');
+  ui.say({ who: l.who, text: l.text });
+  state.remark(`${w.log} ${TOWN_NAMES[l.who]}.`, false, { who: l.who, text: l.text });
+  visit('firstLetter');
+  // All four from one hand: they come down to the square in person
+  if (PARCEL_LETTERS.filter((x) => x.who === l.who).every((x) => state.flags['letter_' + x.id]) && once('letterset_' + l.who)) {
+    state.addCurios(1);
+    popups.show(pos.clone().setY(pos.y + 1.2), '+1 curiosity. A full set', 'curio');
+    visitors.request({ who: l.who, text: LETTER_SET_LINES[l.who], key: 'set_' + l.who });
+  }
+}
+/** Now and then a letter comes by bottle or is pinned to the lighthouse door. */
+let letterT = 200 + Math.random() * 120;
+function maybeSpecialLetter(dt) {
+  if (state.totals.boats < 12 || parcels.isOut('bottle') || parcels.isOut('door')) return;
+  letterT -= dt;
+  if (letterT > 0) return;
+  letterT = 420 + Math.random() * 300;
+  const canBottle = !!nextLetter(BOTTLE_FROM);
+  const way = canBottle && Math.random() < 0.5 ? 'bottle' : (nextLetter() ? 'door' : null);
+  if (!way || !parcels.placeSpecial(way)) return;
+  audio.bell(392, 0.03, 0.2, 0.5);
+  const act = usedTouch ? 'Tap' : 'Click';
+  if (way === 'bottle' && once('firstBottle')) ui.notice(`Something has washed up on the beach. A bottle, corked, with paper in it. ${act} it to open.`, 7);
+  if (way === 'door' && once('firstDoor')) ui.notice(`Someone has pinned a letter to the lighthouse door. ${act} it to read.`, 7);
+}
 function openParcel(i) {
-  if (parcels.items[i].special === 'prism') { openPrism(i); return; }
+  const kind = parcels.items[i].special;
+  if (kind === 'prism') { openPrism(i); return; }
   const pos = parcels.open(i).clone();
   pos.y += 0.6;
   audio.unlock();
   audio.chime(true);
-  const t = state.timeText();
+  if (kind === 'bottle' || kind === 'door') {
+    const l = nextLetter(kind === 'bottle' ? BOTTLE_FROM : null) || nextLetter();
+    if (l) deliverLetter(l, pos, kind);
+    else { const c = Math.max(12, Math.round(state.avgReward() * 6)); state.addCoins(c); popups.show(pos, `Coin, folded in paper. +${c} coin`, 'coin'); state.remark(`${kind === 'bottle' ? 'Bottle on the beach' : 'Pinned to the door'}. Coin, ${c}. No name.`); }
+    saves.save();
+    return;
+  }
   const roll = Math.random();
-  const letters = PARCEL_LETTERS.filter((l) => !state.flags['letter_' + l.id] && (l.phase || 1) <= state.phase);
+  const letter = nextLetter();
   const o = PARCELS.odds;
   if (roll < o.odd && state.totals.boats >= 6) {
     state.addCurios(1);
     popups.show(pos, '+1 curiosity', 'curio');
     state.remark(PARCEL_ODD[Math.floor(Math.random() * PARCEL_ODD.length)], true);
     audio.curio();
-  } else if (roll < o.odd + o.letter && letters.length) {
-    const l = letters[Math.floor(Math.random() * letters.length)];
-    state.flags['letter_' + l.id] = true;
-    const c = Math.max(5, Math.round(state.avgReward() * 3));
-    state.addCoins(c);
-    popups.show(pos, `A letter. +${c} coin`, 'coin');
-    ui.say({ who: l.who, text: l.text });
-    state.remark(`Parcel. Letter from ${TOWN_NAMES[l.who]}.`, false, { who: l.who, text: l.text });
-    visit('firstLetter');
-    // All four from one hand: they come down to the square in person
-    if (PARCEL_LETTERS.filter((x) => x.who === l.who).every((x) => state.flags['letter_' + x.id]) && once('letterset_' + l.who)) {
-      state.addCurios(1);
-      popups.show(pos.clone().setY(pos.y + 1.2), '+1 curiosity. A full set', 'curio');
-      visitors.request({ who: l.who, text: LETTER_SET_LINES[l.who], key: 'set_' + l.who });
-    }
+  } else if (roll < o.odd + o.letter && letter) {
+    deliverLetter(letter, pos, 'parcel');
   } else {
     const c = Math.max(12, Math.round(state.avgReward() * (6 + Math.random() * 5)));
     state.addCoins(c);
@@ -413,7 +458,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 // ---------------------------------------------------------------------------
 document.getElementById('build-name').textContent = `${BUILD.name} (${BUILD.stage} ${BUILD.number})`;
 const savedAt = saves.load();
-parcels = new ParcelManager(scene, state, camera);
+parcels = new ParcelManager(scene, state, camera, diorama.doorWorld);
 // Saves from before the prism crate already had the Lens tab: keep it, and still wash the crate up
 if (state.totals.curios > 0 && !state.flags.prism) { state.flags.legacyLens = true; parcels.placeCrate(); }
 weather = new WeatherSystem(scene, state, (kind) => {
@@ -589,6 +634,7 @@ function step(dt) {
     if (visitors.active && once('firstVisitor')) ui.notice(`Notice. ${TOWN_NAMES[visitors.active.line.who].replace('the Budden child', 'Kit Budden')} has come down with a lantern. ${usedTouch ? 'Tap' : 'Click'} them to hear what they came to say.`, 7);
     // Haar: a far-off horn now and then
     if (weather.kind === 'haar') { hornT -= dt; if (hornT <= 0) { hornT = 35 + Math.random() * 30; audio.distantHorn(); } }
+    maybeSpecialLetter(dt);
     if (state.levels.bell > 0) { bellT -= dt; if (bellT <= 0) { bellT = 26 + Math.random() * 14; audio.fogBell(); } }
   }
   beam.update(dt, t, ships.targets, started ? audio : null);
