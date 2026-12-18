@@ -27,7 +27,7 @@ function coastZ(x) {
 }
 
 /** Raw-frame centreline of the inlet that runs inland (south, +z) off the screen. */
-export const INLET = { x0: -3.6, halfW: 2.6, mouthZ: 3.0 };
+export const INLET = { x0: -3.6, halfW: 2.95, mouthZ: 3.0 };
 function inletX(z) { return INLET.x0 + 0.9 * Math.sin((z - INLET.mouthZ) * 0.12); }
 /** World-frame centreline x of the inlet at depth z. */
 export function inletCentreX(z) { return MIRROR * inletX(z); }
@@ -97,7 +97,8 @@ function landFieldRaw(x, z) {
 export function heightAt(x, z) { return heightRaw(MIRROR * x, z); }
 function heightRaw(x, z) {
   const s = landFieldRaw(x, z);
-  if (s < 0) return Math.max(-3.5, s * 1.3);
+  // Under water: the bed drops away steeply from the shore so the swell never bares it
+  if (s < 0) return Math.max(-3.5, s * 1.3 - 0.9 * THREE.MathUtils.smoothstep(-s, 0, 0.5));
   // Cliffs on the open coast, low banks along the inlet where the town is
   const cove = Math.exp(-((x - inletX(z)) ** 2) / 40) * THREE.MathUtils.smoothstep(z, 0, 6);
   const cliff = 2.2 * (1 - 0.6 * cove);
@@ -304,6 +305,16 @@ export class DioramaBuilder {
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, -30);
     this.seaBase = Float32Array.from(geo.attributes.position.array);
+    // Sheltered water: the swell dies down near the shore and inside the inlet
+    const sb = this.seaBase;
+    this.seaCalm = new Float32Array(sb.length / 3);
+    for (let i = 0; i < sb.length; i += 3) {
+      const x = sb[i], z = sb[i + 2]; // base positions are already in world space
+      const lf = landField(x, z);
+      let k = 0.3 + 0.7 * (1 - THREE.MathUtils.smoothstep(lf, -4, -0.8));
+      k *= 1 - 0.75 * THREE.MathUtils.smoothstep(z, INLET.mouthZ - 2, INLET.mouthZ + 3);
+      this.seaCalm[i / 3] = k;
+    }
     this.seaMat = new THREE.MeshStandardMaterial({
       color: 0x2f4650, roughness: 0.3, metalness: 0.55, flatShading: true, envMapIntensity: 0.9,
     });
@@ -331,8 +342,8 @@ export class DioramaBuilder {
     for (let i = 0; i < a.length; i += 3) {
       const x = b[i], z = b[i + 2];
       // Swell rolling in from the north-east, plus chop
-      a[i + 1] = Math.sin(x * 0.3 + z * 0.22 + t * 1.1) * 0.16 + Math.sin(z * 0.42 - t * 0.8) * 0.12
-        + Math.sin((x - z) * 0.9 + t * 1.9) * 0.05 + Math.sin(x * 1.7 + t * 2.6) * 0.025;
+      a[i + 1] = (Math.sin(x * 0.3 + z * 0.22 + t * 1.1) * 0.16 + Math.sin(z * 0.42 - t * 0.8) * 0.12
+        + Math.sin((x - z) * 0.9 + t * 1.9) * 0.05 + Math.sin(x * 1.7 + t * 2.6) * 0.025) * this.seaCalm[i / 3];
     }
     pos.needsUpdate = true;
     this.sea.geometry.computeVertexNormals();
