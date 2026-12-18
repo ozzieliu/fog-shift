@@ -46,7 +46,7 @@ export class GameState {
   wind() { if (!this.hasClockwork) return false; const was = this.clockLeft; this.clockLeft = this.clockRun(); this.emit('wound', { was }); return true; }
 
   turnSpeed() { return BEAM.baseTurnSpeed + this.levels.gear * BEAM.turnSpeedPerLevel; }
-  turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * 0.35); }
+  turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * BEAM.turnAccelPerLevel); }
   reach() { return (BEAM.baseReach + this.levels.glass * BEAM.reachPerLevel) * this.wx.reach * (this.lensSel > 0 ? 0.8 : 1); }
   /** The glass fitted right now (one at a time): 0 amber, 1 sea-glass, 2 heather. */
   get lensSel() { return Math.min(this.flags.lensSel || 0, this.levels.lens); }

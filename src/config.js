@@ -31,7 +31,8 @@ export const WORLD = {
 export const BEAM = {
   baseTurnSpeed: 0.55,     // rad/s max angular speed at level 0 (deliberately slow)
   turnAccel: 1.6,          // rad/s^2, so the lamp "winds up" and lags the cursor
-  turnSpeedPerLevel: 0.22, // added per Turning Gear level
+  turnSpeedPerLevel: 0.092, // added per Turning Gear level (max level 12: about 3x the start)
+  turnAccelPerLevel: 0.12,  // wind-up gets quicker too, gently
   baseReach: 12.5,         // at first the beam just reaches the near rocks (short and dim)
   reachPerLevel: 2.5,      // Long Glass, a gentle step each
   baseHalfWidth: 0.13,     // radians, hit cone half-angle
