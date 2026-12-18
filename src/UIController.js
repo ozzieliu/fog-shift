@@ -235,10 +235,12 @@ export class UIController {
       const cb = $('clock-btn');
       cb.classList.toggle('show', s.hasClockwork);
       cb.setAttribute('aria-pressed', s.clockRunning ? 'true' : 'false');
-      cb.classList.toggle('rundown', s.hasClockwork && !s.clockRunning);
+      cb.classList.toggle('rundown', s.hasClockwork && !s.clockRunning && !s.clockStopped);
+      cb.classList.toggle('stopped', s.hasClockwork && s.clockStopped && s.clockLeft > 0);
       cb.classList.toggle('low', s.clockRunning && s.clockLeft < 120);
       const m = Math.ceil(s.clockLeft / 60);
-      $('clock-state').textContent = s.clockRunning ? `wound, ${m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`}` : 'run down. Tap to wind';
+      const left = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+      $('clock-state').textContent = s.clockRunning ? `running, ${left}` : s.clockLeft > 0 ? `stopped, ${left} left` : 'run down. Tap to wind';
       // badge tabs where something is affordable
       for (const tab of ['light', 'town', 'lens']) {
         if (UPGRADES.some((u) => u.tab === tab && s.isVisible(u.id) && s.canAfford(u.id))) this.markBadge(tab);
@@ -308,7 +310,7 @@ export class UIController {
   showOffline(r, onOk) {
     const hrs = r.seconds / 3600;
     const time = hrs >= 1 ? `${Math.floor(hrs)} hour${Math.floor(hrs) === 1 ? '' : 's'}` : `${Math.max(1, Math.round(r.seconds / 60))} minutes`;
-    const clk = r.ranDown ? ` The clockwork ran down after ${Math.max(1, Math.round(r.runSecs / 60))} minutes.` : r.unwound ? ' The clockwork was not wound.' : '';
+    const clk = r.ranDown ? ` The clockwork ran down after ${Math.max(1, Math.round(r.runSecs / 60))} minutes.` : r.unwound ? ' The clockwork was not wound.' : r.stopped ? ' The clockwork was stopped.' : '';
     $('offline-text').textContent = `Lamp burned ${time}. ${r.boats} boat${r.boats === 1 ? '' : 's'} in.${clk} Mrs. Pardy kept the tally.`;
     $('off-coins').textContent = fmt(r.coins);
     $('off-curios').textContent = String(r.curios);

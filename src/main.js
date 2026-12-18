@@ -370,7 +370,7 @@ const ui = new UIController(state, {
     state.remark(text);
     if (id === 'wick' && l === 1) say('wick');
     if (id === 'clock') state.wind();
-    if (id === 'clock' && l === 1) { say('clockwork'); ui.notice(`The clockwork turns the lamp when you leave it be. It runs ${Math.round(state.clockRun() / 60)} minutes a winding. ${usedTouch ? 'Tap' : 'Click'} it to wind.`, 7); }
+    if (id === 'clock' && l === 1) { say('clockwork'); ui.notice(`The clockwork turns the lamp when you leave it be. It runs ${Math.round(state.clockRun() / 60)} minutes a winding. ${usedTouch ? "Tap" : "Click"} it to stop it, and again to wind it and set it going.`, 7); }
     if (id === 'lens') { state.lensSel = l; beam.syncLens(); }
     if (id === 'lens' && l === 1) { say('lens'); ui.notice(`Sea-glass fitted. ${usedTouch ? 'Tap' : 'Click'} the lens to change glass. Coloured glass does not carry as far as amber.`, 8); }
     if (id === 'harbour' && l === 1) say('harbour');
@@ -382,13 +382,20 @@ const ui = new UIController(state, {
     applyFog();
     saves.save();
   },
+  /** One pill: tap a running clockwork to stop it (the winding is kept); tap a stopped or run-down one to wind it full and start it. */
   windClock() {
     audio.unlock();
     if (!state.hasClockwork) return;
-    const wasDown = !state.clockRunning;
-    state.wind();
-    audio.windClock();
-    if (wasDown) state.remark('Clock wound.');
+    if (state.clockRunning) {
+      state.clockStopped = true;
+      audio.ropeKnot();
+      state.remark('Clock stopped.');
+      if (once('firstClockStop')) ui.notice(`Clockwork stopped. The lamp is yours. ${usedTouch ? 'Tap' : 'Click'} again to wind it and set it going.`, 6);
+    } else {
+      state.wind();
+      audio.windClock();
+      state.remark('Clock wound.');
+    }
     saves.save();
   },
   switchLens() {
@@ -495,7 +502,7 @@ try { if (localStorage.getItem('fogshift.muted') === '1') { audio.muted = true; 
 syncTown(false);
 beam.syncLens();
 let pendingOffline = saves.computeOffline(savedAt);
-if (savedAt) state.clockLeft = Math.max(0, state.clockLeft - Math.min((Date.now() - savedAt) / 1000, 8 * 3600));
+if (savedAt && state.clockRunning) state.clockLeft = Math.max(0, state.clockLeft - Math.min((Date.now() - savedAt) / 1000, 8 * 3600));
 let started = false;
 let hintTimer = 6;
 
@@ -523,7 +530,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); saves.save(); }
   else if (hiddenAt && started) {
     const r = saves.computeOffline(hiddenAt);
-    state.clockLeft = Math.max(0, state.clockLeft - (Date.now() - hiddenAt) / 1000);
+    if (state.clockRunning) state.clockLeft = Math.max(0, state.clockLeft - (Date.now() - hiddenAt) / 1000);
     if (r) grantOffline(r);
     hiddenAt = 0;
   }

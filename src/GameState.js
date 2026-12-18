@@ -23,6 +23,7 @@ export class GameState {
     this.flags = {};         // one-off story/tutorial flags
     this.heard = {};         // townsfolk lines heard, by speaker (for the Logbook)
     this.clockLeft = 0;      // seconds the clockwork will run before it needs winding
+    this.clockStopped = false; // stopped by hand: the weight is held, the winding kept
     this.clockMinutes = 18 * 60 + 40; // the watch starts at 6.40 p.m.
     this.parcels = 0;        // unopened parcels in the square
     this.weather = { kind: WEATHER.first, left: WEATHER.firstChange };
@@ -42,8 +43,8 @@ export class GameState {
   get hasClockwork() { return this.levels.clock > 0; }
   /** Seconds one winding runs at the current level. */
   clockRun() { return this.levels.clock > 0 ? (CLOCK.baseMins + (this.levels.clock - 1) * CLOCK.perLevelMins) * 60 : 0; }
-  get clockRunning() { return this.hasClockwork && this.clockLeft > 0; }
-  wind() { if (!this.hasClockwork) return false; const was = this.clockLeft; this.clockLeft = this.clockRun(); this.emit('wound', { was }); return true; }
+  get clockRunning() { return this.hasClockwork && this.clockLeft > 0 && !this.clockStopped; }
+  wind() { if (!this.hasClockwork) return false; const was = this.clockLeft; this.clockLeft = this.clockRun(); this.clockStopped = false; this.emit('wound', { was }); return true; }
 
   turnSpeed() { return BEAM.baseTurnSpeed + this.levels.gear * BEAM.turnSpeedPerLevel; }
   turnAccel() { return BEAM.turnAccel * (1 + this.levels.gear * BEAM.turnAccelPerLevel); }
@@ -179,7 +180,7 @@ export class GameState {
   toJSON() {
     return {
       v: 1, coins: this.coins, curios: this.curios, levels: this.levels, totals: this.totals,
-      seen: this.seen, journal: this.journal, flags: this.flags, heard: this.heard, clockLeft: this.clockLeft,
+      seen: this.seen, journal: this.journal, flags: this.flags, heard: this.heard, clockLeft: this.clockLeft, clockStopped: this.clockStopped,
       clockMinutes: this.clockMinutes, parcels: this.parcels, weather: this.weather,
     };
   }
@@ -195,6 +196,7 @@ export class GameState {
     this.heard = d.heard && typeof d.heard === 'object' ? d.heard : {};
     // Older saves had no winding: give them a fresh wind so nothing stops on load
     this.clockLeft = d.clockLeft ?? (this.levels.clock > 0 ? this.clockRun() : 0);
+    this.clockStopped = !!d.clockStopped;
     this.clockMinutes = d.clockMinutes ?? this.clockMinutes;
     this.parcels = d.parcels ?? 0;
     if (d.weather && WEATHER.kinds[d.weather.kind]) this.weather = { kind: d.weather.kind, left: d.weather.left ?? WEATHER.minSecs };
