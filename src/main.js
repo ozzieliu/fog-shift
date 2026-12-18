@@ -576,7 +576,7 @@ function step(dt) {
   diorama.haarBank = haarNow * 0.3;
   diorama.setBeam(beam.origin, beam.angle, state.halfWidth(), beam.reachNow || state.reach(), dt);
   diorama.update(dt, t);
-  wonders.update(dt, t, { started, glowOK: state.levels.lens > 0, boats: state.totals.boats, rain: weather.mix.rain });
+  wonders.update(dt, t, { started, glowOK: state.levels.lens > 0, boats: state.totals.boats, rain: weather.mix.rain, wind: weather.mix.wind, wx: weather.kind });
   // Lightning lifts the whole scene for a breath
   flashK = Math.max(0, flashK - dt * 3.2);
   diorama.hemi.intensity = 1.9 + flashK * (5 + Math.sin(t * 60) * 2);

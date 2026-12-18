@@ -114,7 +114,8 @@ export class Wonders {
       this.scene.add(g);
       return { g, wings, gannet };
     };
-    for (let i = 0; i < 3; i++) {
+    // Five gannets in all; how many are about depends on the weather (see wantBirds)
+    for (let i = 0; i < 5; i++) {
       const b = make(true);
       Object.assign(b, { cx: rnd(-4, 16), cz: rnd(-30, -16), rx: rnd(5, 9), rz: rnd(3, 5), y: rnd(3.5, 5.5), ph: rnd(0, 6.28), sp: rnd(0.12, 0.2) * (Math.random() < 0.5 ? -1 : 1), dive: -1 });
       this.birds.push(b);
@@ -125,17 +126,44 @@ export class Wonders {
       Object.assign(b, { cx: rnd(-8, 8), cz: rnd(-10, -4), rx: rnd(4, 7), rz: rnd(2, 3), y: rnd(1.4, 2.2), ph: rnd(0, 6.28), sp: rnd(0.18, 0.26) * (Math.random() < 0.5 ? -1 : 1), dive: -1, fulmar: true });
       this.birds.push(b);
     }
+    // Each bird comes and goes on its own: away 0 = about, 1 = gone off over the sea
+    this.birds.forEach((b, i) => { b.idx = b.fulmar ? i - 5 : i; b.away = 1; b.goal = 1; b.stag = rnd(1, 10); b.wait = b.stag; b.dir = rnd(-0.9, 0.9) - Math.PI / 2; });
   }
 
-  updateBirds(dt, t) {
+  /**
+   * How many of each are about. Gannets hunt by eye, so they want clear air and
+   * leave in haar; nobody stays out in the rain; fulmars hug the cliffs in haar.
+   */
+  wantBirds(opts) {
+    const wx = opts?.wx || 'clear', rain = opts?.rain || 0;
+    if (rain > 0.35 || wx === 'drizzle') return { gannets: 0, fulmars: 0 };
+    if (wx === 'haar') return { gannets: 0, fulmars: 1 };
+    return { gannets: 3 + (Math.sin(this.tBirds * 0.01) > 0.3 ? 2 : 0), fulmars: 2 };
+  }
+
+  updateBirds(dt, t, opts) {
+    this.tBirds = (this.tBirds || 0) + dt;
+    const want = this.wantBirds(opts);
+    const wind = opts?.wind ?? 0.5;
     for (const b of this.birds) {
-      b.ph += b.sp * dt;
-      let x = b.cx + Math.cos(b.ph) * b.rx, z = b.cz + Math.sin(b.ph) * b.rz, y = b.y + Math.sin(b.ph * 3) * 0.3;
+      // Decide whether this one should be about; change of mind comes after a short, staggered wait
+      const goal = b.idx < (b.fulmar ? want.fulmars : want.gannets) ? 0 : 1;
+      if (goal !== b.goal) { b.wait -= dt; if (b.wait <= 0) { b.goal = goal; b.wait = b.stag; if (goal === 0) b.dir = rnd(-0.9, 0.9) - Math.PI / 2; } }
+      else b.wait = b.stag;
+      b.away += Math.sign(b.goal - b.away) * Math.min(Math.abs(b.goal - b.away), dt / 6);
+      const a = b.away * b.away * (3 - 2 * b.away);
+      b.g.visible = b.away < 0.999;
+      if (!b.g.visible) { b.dive = -1; continue; }
+      b.ph += b.sp * dt * (1 + wind * 0.5);
+      let x = b.cx + Math.cos(b.ph) * b.rx, z = b.cz + Math.sin(b.ph) * b.rz, y = b.y + Math.sin(b.ph * 3) * 0.3 * (1 + wind);
+      // coming or going: off along its line, out to sea and up into the murk
+      if (a > 0) { x += Math.cos(b.dir) * 45 * a; z += Math.sin(b.dir) * 45 * a; y += 6 * a; }
       const vx = -Math.sin(b.ph) * b.rx * b.sp, vz = Math.cos(b.ph) * b.rz * b.sp;
-      let flap = b.fulmar ? Math.sin(t * 9 + b.ph * 10) * 0.12 * (Math.sin(t * 0.7 + b.ph) > 0.6 ? 1 : 0.1) : Math.sin(t * 7 + b.ph * 10) * 0.45;
+      let flap = b.fulmar ? Math.sin(t * 9 + b.ph * 10) * 0.12 * (Math.sin(t * 0.7 + b.ph) > 0.6 ? 1 : 0.1) : Math.sin(t * 7 + b.ph * 10) * 0.45 * (1 - wind * 0.4);
+      if (a > 0) flap = Math.sin(t * 8 + b.ph * 10) * 0.5; // working hard to get away or in
       // A gannet folds and plunges, vanishes under, and comes up again
       if (!b.fulmar) {
-        if (b.dive < 0 && Math.random() < dt / 40) b.dive = 0;
+        if (b.dive < 0 && b.away === 0 && Math.random() < dt / (want.gannets >= 5 ? 25 : 40)) b.dive = 0;
         if (b.dive >= 0) {
           b.dive += dt;
           const d = b.dive;
@@ -299,7 +327,7 @@ export class Wonders {
   update(dt, t, opts) {
     this.t += dt;
     this.boats = opts.boats || 0;
-    this.updateBirds(dt, t);
+    this.updateBirds(dt, t, opts);
     if (!opts.started) return;
     this.nextWhale -= dt;
     if (this.nextWhale <= 0 && this.whale.t < 0) { this.startWhale(); this.nextWhale = rnd(480, 720); }
