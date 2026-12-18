@@ -45,11 +45,12 @@ diorama.buildEnvironment(renderer);
 const particles = new ParticlePool(scene);
 const popups = new PopupPool(document.getElementById('popups'));
 const beam = new BeamSystem(scene, state, diorama.lampWorld);
-beam.blockers = BEAM_ROCKS;
+beam.setBlockers(BEAM_ROCKS);
 // Where the beam comes down, a soft pool of light warms the nearby cliffs and water
 const beamPool = new THREE.PointLight(0xffc070, 0, 9, 1.6);
 scene.add(beamPool);
 beam.camera = camera;
+beam.renderer = renderer;
 
 // ---------------------------------------------------------------------------
 // Camera framing: keep a fixed "safe box" of the diorama in view at any aspect

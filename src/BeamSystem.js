@@ -30,23 +30,40 @@ export function angleDiff(a, b) {
 }
 
 const beamVert = `
-  varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
   void main(){
     vUv = uv;
+    vW = (modelMatrix * vec4(position, 1.0)).xyz;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vV = -mv.xyz; vN = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * mv;
   }`;
 const beamFrag = `
   uniform vec3 uColor; uniform float uTime; uniform float uIntensity;
-  varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  uniform vec2 uRes; uniform vec2 uLamp; uniform vec4 uRock[2];   // per rock (screen): centre angle, half angle, distance the shadow starts, on
+  varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+  // Shadow as seen on screen: angle and distance round the lamp, in aspect-corrected screen units
+  float shade(){
+    vec2 p = gl_FragCoord.xy / uRes * 2.0 - 1.0; p.x *= uRes.x / uRes.y;
+    vec2 d = p - uLamp;
+    float ang = atan(d.y, d.x), dist = length(d), k = 1.0;
+    for (int i = 0; i < 2; i++) {
+      vec4 r = uRock[i];
+      if (r.w < 0.5) continue;
+      float da = abs(mod(ang - r.x + 3.14159265, 6.2831853) - 3.14159265);
+      float side = 1.0 - smoothstep(r.y * 0.85, r.y * 1.1, da);     // inside the rock's width as seen from the lamp
+      float behind = smoothstep(r.z - 0.015, r.z + 0.03, dist);       // and past its near face
+      k *= 1.0 - 0.95 * side * behind;
+    }
+    return k;
+  }
   void main(){
     float along = vUv.y;                       // 1 at the lamp, 0 at the far end
     float fade = smoothstep(0.0, 0.75, along) * smoothstep(1.0, 0.94, along);
     float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
     float drift = 0.82 + 0.18 * sin(vUv.x * 31.4 + uTime * 0.9 - along * 9.0)
                        * sin(vUv.x * 12.6 - uTime * 0.6 + along * 4.0);
-    gl_FragColor = vec4(uColor * uIntensity * fade * edge * drift, 1.0);
+    gl_FragColor = vec4(uColor * uIntensity * fade * edge * drift * shade(), 1.0);
   }`;
 
 export class BeamSystem {
@@ -81,7 +98,7 @@ export class BeamSystem {
       geo.rotateZ(Math.PI / 2);          // open toward +X
       const mat = new THREE.ShaderMaterial({
         vertexShader: beamVert, fragmentShader: beamFrag,
-        uniforms: { uColor: { value: new THREE.Color() }, uTime: { value: 0 }, uIntensity: { value: 0.5 } },
+        uniforms: { uColor: { value: new THREE.Color() }, uTime: { value: 0 }, uIntensity: { value: 0.5 }, uRes: { value: new THREE.Vector2(1, 1) }, uLamp: { value: new THREE.Vector2() }, uRock: { value: [new THREE.Vector4(), new THREE.Vector4()] } },
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       });
       const holder = new THREE.Group();           // yaw offset for the lens split
@@ -94,8 +111,17 @@ export class BeamSystem {
       spot.position.copy(this.origin);
       this.scene.add(spot); this.scene.add(spot.target);
 
+      if (i === 0) {
+        // The rocks throw a real shadow: invisible stand-ins on layer 1, seen only by this light's shadow camera
+        spot.castShadow = true;
+        spot.shadow.mapSize.set(512, 512);
+        spot.shadow.bias = -0.002;
+        spot.shadow.camera.near = 1; spot.shadow.camera.far = 80;
+        spot.shadow.camera.layers.set(1);
+      }
       this.beams.push({ holder, mesh, mat, spot, offset: 0, colorId: 'amber', active: false, f: 1 });
     }
+    this.rockProxies = [];
 
     // Light motes drifting in the main beam
     const N = 110;
@@ -152,21 +178,58 @@ export class BeamSystem {
     this.lampColor = first.color;
   }
 
-  /** How far along its length (0..1) a beam at heading a gets before a rock stops it. */
-  blockFraction(a, reach) {
-    let f = 1;
-    const hw = this.state.halfWidth();
-    for (const k of this.blockers) {
+  /** Rocks that block the light, as seen from the lamp: centre angle, half angle, near-face distance. */
+  setBlockers(rocks) {
+    this.blockers = rocks.map((k) => {
       const dx = k.x - this.origin.x, dz = k.z - this.origin.z, d = Math.hypot(dx, dz);
-      if (d - k.r > reach * 1.05 || d < k.r) continue;
-      const angR = Math.asin(Math.min(1, k.r / d));
-      const da = Math.abs(angleDiff(a, Math.atan2(dz, dx)));
-      if (da > angR + hw * 0.6) continue;
-      const hit = THREE.MathUtils.clamp((d - k.r * 0.55) / (reach * 1.05), 0.15, 1);
-      const edge = 1 - THREE.MathUtils.smoothstep(da, angR * 0.85, angR + hw * 0.6);
-      f = Math.min(f, THREE.MathUtils.lerp(1, hit, edge));
+      return { ...k, ang: Math.atan2(dz, dx), half: Math.asin(Math.min(1, k.r / d)), near: d - k.r * 0.7, d };
+    });
+    for (const p of this.rockProxies) this.scene.remove(p);
+    this.rockProxies = this.blockers.map((k) => {
+      // tall enough that the shadow runs on past the end of the beam
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(k.r * 0.95, k.r * 0.95, 16, 12), new THREE.MeshBasicMaterial());
+      m.position.set(k.x, 7.5, k.z); m.castShadow = true; m.layers.set(1);
+      this.scene.add(m);
+      return m;
+    });
+  }
+
+  /**
+   * Each rock's shadow as the player sees it: from the lamp on screen, the
+   * angle the rock covers and how far out its near face is (aspect-corrected
+   * screen units, same as the hit test). The beam is drawn dark there and
+   * nothing there counts as lit.
+   */
+  screenShadows() {
+    const L = this.toScreen(this.origin, this.shLamp || (this.shLamp = {}));
+    return (this._sh = this.blockers.map((k, i) => {
+      const o = (this._shc ||= [])[i] || (this._shc[i] = { c: {}, e: {} });
+      const C = this.toScreen(this._w3.set(k.x, 0.5, k.z), o.c);
+      const cx = C.x, cy = C.y;
+      const ang = Math.atan2(cy - L.y, cx - L.x), dC = Math.hypot(cx - L.x, cy - L.y);
+      // widest edge of the rock as seen from the lamp
+      const px = -Math.sin(k.ang) * k.r, pz = Math.cos(k.ang) * k.r;
+      let half = 0, rs = 0;
+      for (const sgn of [-1, 1]) {
+        const E = this.toScreen(this._w3.set(k.x + px * sgn, 0.5, k.z + pz * sgn), o.e);
+        half = Math.max(half, Math.abs(angleDiff(ang, Math.atan2(E.y - L.y, E.x - L.x))));
+        rs = Math.max(rs, Math.hypot(E.x - cx, E.y - cy));
+      }
+      return { ang, half, near: dC - rs * 0.6 };
+    }));
+  }
+
+  /** Is a boat at (x,z) in a rock's shadow (screen test, matching what is drawn)? */
+  inShadow(x, z, r = 0) {
+    if (!this.blockers.length || !this.camera) return false;
+    const sh = this._sh || this.screenShadows(), L = this.shLamp;
+    const P = this.toScreen(this._w3.set(x, 0.35, z), this._s0);
+    const dx = P.x - L.x, dy = P.y - L.y, dist = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    for (const k of sh) {
+      if (dist < k.near + 0.01) continue;
+      if (Math.abs(angleDiff(ang, k.ang)) < k.half * 0.85) return true;
     }
-    return f;
+    return false;
   }
 
   // ----- screen-space helpers --------------------------------------------------
@@ -244,7 +307,7 @@ export class BeamSystem {
    * cone's projected triangle (with a little slack for the boat's size).
    * Returns the colour ids lighting it, or null.
    */
-  hits(x, z, r = 0.8) {
+  hits(x, z, r = 0.8, onRock = false) {
     this._w3.set(x, 0.35, z);
     const P = this.toScreen(this._w3, this._s3);
     if (!P.ok) return null;
@@ -252,6 +315,7 @@ export class BeamSystem {
     this._w3.set(x + r, 0.35, z);
     const P2 = this.toScreen(this._w3, this._s4);
     const slack = Math.hypot(P2.x - P.x, P2.y - P.y) * 0.8 + 0.006;
+    if (!onRock && this.inShadow(x, z, r)) return null;  // the rock's own face is lit; only what's behind it is dark
     let out = null;
     for (let i = 0; i < this.beams.length; i++) {
       const b = this.beams[i];
@@ -317,9 +381,12 @@ export class BeamSystem {
       b.mat.uniforms.uTime.value = t;
       if (!b.active) continue;
       const a = this.angle + b.offset;
-      // A rock in the way stops the light: the cone (and what it can light) ends at the rock
-      const want = this.blockFraction(a, reach);
-      b.f += (want - b.f) * Math.min(1, dt * 14);
+      // A rock in the way throws a shadow down the beam (drawn in the shader, cast by the spotlight)
+      b.f = 1;
+      const R = b.mat.uniforms.uRock.value, sh = this.screenShadows();
+      for (let k = 0; k < 2; k++) { const r = sh[k]; if (r) R[k].set(r.ang, r.half, r.near, 1); else R[k].set(0, 0, 0, 0); }
+      b.mat.uniforms.uLamp.value.set(this.shLamp.x, this.shLamp.y);
+      if (this.renderer) this.renderer.getDrawingBufferSize(b.mat.uniforms.uRes.value);
       b.mesh.scale.set(this.coneLen * b.f, this.coneRadius * b.f, this.coneRadius * b.f);
       b.spot.distance = reach * 1.6 * b.f;
       b.spot.target.position.set(this.origin.x + Math.cos(a) * reach * 0.8 * b.f, 0, this.origin.z + Math.sin(a) * reach * 0.8 * b.f);
@@ -333,6 +400,11 @@ export class BeamSystem {
       this.motePos[i * 3] = along;
       this.motePos[i * 3 + 1] = -along * (this.origin.y / reach) * 0.85 + Math.sin(sd * 40 + t * 0.7) * spread * 0.5;
       this.motePos[i * 3 + 2] = Math.cos(sd * 57 + t * 0.5) * spread * 0.8;
+      if (this.blockers.length) {
+        const wa = this.angle + Math.atan2(this.motePos[i * 3 + 2], along);
+        const wd = Math.hypot(along, this.motePos[i * 3 + 2]);
+        if (this.inShadow(this.origin.x + Math.cos(wa) * wd, this.origin.z + Math.sin(wa) * wd)) this.motePos[i * 3 + 1] = -50;
+      }
     }
     this.motes.geometry.attributes.position.needsUpdate = true;
 

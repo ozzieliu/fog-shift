@@ -249,7 +249,7 @@ export class Wonders {
     // The near face of the rock: what the beam can actually reach
     const r = this.rock, o = this.beam.origin;
     const dx = o.x - r.x, dz = o.z - r.z, dl = Math.hypot(dx, dz);
-    const hit = this.beam.hits(r.x + dx / dl * r.r * 0.9, r.z + dz / dl * r.r * 0.9, 0.9);
+    const hit = this.beam.hits(r.x + dx / dl * r.r * 0.9, r.z + dz / dl * r.r * 0.9, 0.9, true);
     if (!hit) return;
     if (hit.includes('seaglass') || hit.includes('heather')) {
       g.t = -1;
