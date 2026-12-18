@@ -11,7 +11,7 @@
  * Build name. Each build is named after a famous harbour, in no set order.
  * Names used so far are listed in README.md so they never repeat.
  */
-export const BUILD = { name: "St. John's", number: 13, stage: 'alpha' };
+export const BUILD = { name: 'Peterhead', number: 14, stage: 'alpha' };
 
 // ---------------------------------------------------------------------------
 // World layout (world units ~ metres; -Z is out to sea, +Z is the mainland)
